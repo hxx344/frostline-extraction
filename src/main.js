@@ -1,6 +1,7 @@
 import { PackView } from './pack-ui.js'
 import { installArt } from './loot-view.js'
 import poster from '../art/lobby.png'
+import { loadDetails, onDetail } from './online-art.js'
 import { insertIcons, icon } from './icons.js'
 import { initial, restore, sell, settle, upgrade } from './economy.js'
 import { Raid } from './raid.js'
@@ -47,7 +48,10 @@ const mouse = mobile
 installArt()
 const inventory = new PackView($('inventory'), close, message, sound, mobile)
 insertIcons(document)
-$('poster').style.backgroundImage = 'url("' + poster + '")'
+if (poster) $('poster').style.backgroundImage = 'url("' + poster + '")'
+onDetail('lobby', (img) => {
+  $('poster').style.backgroundImage = 'url("' + img.src + '")'
+})
 function message(s) {
   const n = $('notice')
   clearTimeout(timer)
@@ -540,3 +544,7 @@ function loop(now) {
 refresh()
 resize()
 requestAnimationFrame(loop)
+$('boot').remove()
+lobby.removeAttribute('data-loading')
+lobby.removeAttribute('aria-busy')
+window.addEventListener('load', () => requestAnimationFrame(loadDetails), { once: true })

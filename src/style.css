@@ -339,6 +339,46 @@ h1 {
   --size: clamp(66px, 8.65vh, 102px);
   height: var(--size);
 }
+#lobby[data-loading] nav,
+#lobby[data-loading] .tools,
+#lobby[data-loading] footer,
+#lobby[data-loading] .actions:not(#boot) {
+  display: none;
+}
+#boot {
+  width: min(86vw, 28rem);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-shadow: 0 1px 5px #061422;
+}
+#boot [role='status'] {
+  flex: 1;
+}
+#retryLoad {
+  align-self: center;
+  border: 1px solid #ffffff80;
+  background: #081829b8;
+  padding: 0.75em 1em;
+}
+.bootTrack {
+  height: 3px;
+  margin-top: 0.8em;
+  overflow: hidden;
+  background: #c8dcef36;
+}
+.bootTrack::before {
+  content: '';
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: var(--hot);
+  animation: loadSlide 1.5s ease-in-out infinite alternate;
+}
+@keyframes loadSlide {
+  to {
+    transform: translateX(150%);
+  }
+}
 .primary {
   position: relative;
   background: linear-gradient(105deg, #ff853c, #ff6020);

@@ -4,6 +4,7 @@ import surface from '../art/plating.png'
 import snow from '../art/ice.png'
 import mountain from '../art/horizon.png'
 import { buildings, cabins, width, depth } from './zone.js'
+import { detailSurface } from './online-art.js'
 
 function drawn(w, h, paint) {
   const c = document.createElement('canvas')
@@ -106,7 +107,18 @@ function soft(blend = false, alpha = 1) {
 }
 export async function materials() {
   const loader = new T.TextureLoader()
-  const [map, ice, sky] = await Promise.all([surface, snow, mountain].map((u) => loader.loadAsync(u)))
+  async function texture(name, src) {
+    const tex = await loader.loadAsync(src)
+    tex.image = detailSurface(name, tex.image, () => {
+      tex.needsUpdate = true
+    })
+    return tex
+  }
+  const [map, ice, sky] = await Promise.all([
+    texture('plating', surface),
+    texture('ice', snow),
+    texture('horizon', mountain),
+  ])
   for (const t of [ice, map, sky]) {
     t.colorSpace = T.SRGBColorSpace
     t.anisotropy = 8

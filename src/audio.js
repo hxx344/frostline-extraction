@@ -3,7 +3,20 @@ export class Sound {
     this.settings = settings
   }
   start() {
-    if (!window.AudioContext) return
+    if (!window.AudioContext || this.unavailable) return
+    try {
+      this.connect()
+    } catch {
+      // A blocked Web Audio session should never disable game controls.
+      this.unavailable = true
+      const context = this.ctx
+      this.ctx = null
+      try {
+        context?.close?.()?.catch(() => {})
+      } catch {}
+    }
+  }
+  connect() {
     if (!this.ctx) {
       const a = (this.ctx = new AudioContext())
       this.master = a.createGain()

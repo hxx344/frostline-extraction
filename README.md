@@ -2,6 +2,8 @@
 
 一款单人第一人称 3D 搜打撤网页游戏。你有 12 分钟穿过极地能源基地，探索 8 个物资点，避开或击退 7 名巡逻兵和 9 架无人机，在风暴前抵达撤离区。
 
+[直接进入在线版](https://hxx344.github.io/frostline-extraction/?v=1.3.1) 后，等「开始行动」按钮出现再点击。在线版把游戏逻辑和基础贴图放在首页，高清贴图、物资图集和字体随后加载。连接较慢时，页面会显示「重新加载」。手机建议横屏游玩。
+
 [下载 Frostline.html](https://github.com/hxx344/frostline-extraction/releases/latest/download/Frostline.html) 后，用支持 WebGL 2 的 Chrome 或 Edge 打开即可离线游玩。建议使用桌面键鼠，触屏支持双指移动和转向。画面卡顿时可在设置中选择「流畅」。
 
 ![极昼前哨实战截图](docs/field.png)
@@ -12,7 +14,7 @@
 
 西侧缆车 A 离出生点较近，北翼停机坪 B 靠近稀有物资区。进入绿色圆圈并留在里面 4 秒即可带回背包，中途离开会重新计时。超时、生命耗尽或主动放弃会丢失普通背包里的物资，保险舱中的物资仍会送回仓库。
 
-在战备仓库把物资兑换成信用点，可以永久升级背包、护盾和脉冲强度。仓库、设置与最近 30 次行动记录保存在当前浏览器的本地存储中。本版兼容 v1.0 至 v1.2 的仓库和升级记录。升级本地文件时，请在原位置替换同名的 Frostline.html，并沿用同一浏览器和用户配置。
+在战备仓库把物资兑换成信用点，可以永久升级背包、护盾和脉冲强度。仓库、设置与最近 30 次行动记录保存在当前浏览器的本地存储中。在线版保留了原来的存档键。在线地址与本地文件各自保存进度，使用同一个浏览器打开同一地址即可继续。本版兼容 v1.0 至 v1.3.0 的仓库和升级记录。升级本地文件时，请在原位置替换同名的 Frostline.html，并沿用同一浏览器和用户配置。
 
 ## 极昼前哨地图
 
@@ -91,7 +93,7 @@ v1.3.0 将战区从 84 × 100 米扩到 **252 × 300 米**。7 座可进入的�
 
 ## 本地开发
 
-使用 Node.js 和 npm。发布包已在 Windows、Node.js 24、Chrome 下验证。
+使用 Node.js 24 和 npm。构建时由 sharp 生成适合网页传输的 WebP 文件，保留原始 PNG 素材。
 
 ```sh
 npm ci
@@ -99,12 +101,17 @@ npm test
 npm run build
 ```
 
-构建生成 `dist/Frostline.html`，其中包含运行代码、着色器、字体和图像。无需另外启动服务。测试覆盖厅室和出入口的连通性、建筑导航、地图可达性、移动碰撞、巡逻与交战、分段搜索、物资来源、背包交换、保险舱结算、旧存档迁移、升级与撤离。
+构建同时生成两种版本。
+
+- `dist/Frostline.html` 是包含原始图像和字体的离线单文件，可直接打开。
+- `dist/site/` 用于 GitHub Pages。`index.html` 包含完整游戏代码和基础画面，压缩后超过 512 KiB 会在构建时报错。发布整个目录即可启用高清资源，所有附加资源使用相对路径。
+
+测试覆盖厅室和出入口的连通性、建筑导航、地图可达性、移动碰撞、巡逻与交战、分段搜索、物资来源、背包交换、保险舱结算、旧存档迁移、升级与撤离。
 
 - `src/zone.js` 和 `src/navigation.js` 负责地图布局、碰撞、视线与巡逻兵寻路。战术地图和实际场景共用这份布局。
 - `src/raid.js`、`src/patrol.js` 和 `src/economy.js` 处理对局、敌方行为、战利品与存档。
 - `src/inventory.js`、`src/pack-ui.js` 和 `src/loot-view.js` 负责格子占用、搜索过程、交互与物资图鉴。
-- `src/forge.js`、`src/outpost.js`、`src/interior.js`、`src/models.js`、`src/soldier.js`、`src/scene.js` 和 `src/optics.js` 生成模型与材质，批量绘制场景，处理光照和画面效果。
+- `src/online-art.js` 管理高清资源的后台加载。`src/forge.js`、`src/outpost.js`、`src/interior.js`、`src/models.js`、`src/soldier.js`、`src/scene.js` 和 `src/optics.js` 生成模型与材质，批量绘制场景，处理光照和画面效果。
 - `src/main.js` 和 `src/look.js` 连接键鼠、触屏、游戏状态、界面与 Web Audio 音效。
 
 ![行动大厅截图](docs/lobby.png)

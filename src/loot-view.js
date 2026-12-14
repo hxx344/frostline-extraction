@@ -4,13 +4,19 @@ import third from '../art/loot-2.png'
 import { items, rarity, hues } from './economy.js'
 import { fmt } from './hud.js'
 import { icon } from './icons.js'
+import { onDetail } from './online-art.js'
 
 export function installArt() {
   // Large embedded textures can exceed the browser's custom property size.
   const styles = document.createElement('style')
   document.head.append(styles)
-  for (const [i, source] of [first, second, third].entries())
-    styles.sheet.insertRule('.sheet' + i + '{background-image:url("' + source + '")}')
+  for (const [i, source] of [first, second, third].entries()) {
+    const index = styles.sheet.insertRule('.sheet' + i + '{background-image:url("' + source + '")}', i)
+    const rule = styles.sheet.cssRules[index]
+    onDetail(i ? 'loot-' + i : 'loot', (img) => {
+      rule.style.backgroundImage = 'url("' + img.src + '")'
+    })
+  }
 }
 // Actual sprite gutters differ slightly between rows. Keep the UV bounds
 // independent of the item's backpack orientation and the screen resolution.

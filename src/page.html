@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#101c29">
-<title>霜线行动 · 极昼前哨 | FROSTLINE v1.3.0</title>
+<title>霜线行动 · 极昼前哨 | FROSTLINE v/*VERSION*/</title>
 <style>/*STYLE*/</style>
 </head>
 <body>
 <canvas id="world" hidden></canvas>
 <canvas id="hud" hidden></canvas>
-<main id="lobby">
+<main id="lobby" data-loading aria-busy="true">
   <div id="poster"></div>
   <div class="tone"></div>
   <canvas id="flakes"></canvas>
@@ -44,6 +44,37 @@
       <span><i class="bars"></i>高风险</span>
     </div>
   </section>
+  <div class="actions" id="boot">
+    <div role="status"><strong id="bootText">正在载入游戏…</strong><div class="bootTrack"></div></div>
+    <button type="button" id="retryLoad" hidden>重新加载</button>
+  </div>
+  <script>
+    // This runs before the rest of the game has arrived.
+    (() => {
+      const boot = document.getElementById('boot')
+      const retry = document.getElementById('retryLoad')
+      const slow = () => {
+        if (!boot.isConnected) return
+        document.getElementById('bootText').textContent = '网络较慢，正在载入'
+        retry.hidden = false
+      }
+      const timer = setTimeout(slow, 8000)
+      retry.onclick = () => {
+        const url = new URL(location.href)
+        if (url.protocol === 'file:') location.reload()
+        else {
+          url.searchParams.set('retry', Date.now())
+          location.replace(url.href)
+        }
+      }
+      window.addEventListener('error', () => {
+        if (!boot.isConnected) return
+        clearTimeout(timer)
+        document.getElementById('bootText').textContent = '游戏载入失败'
+        retry.hidden = false
+      }, {once:true})
+    })()
+  </script>
   <div class="actions">
     <button class="primary deploy" data-act="start"><span>开始行动</span><svg viewBox="0 0 50 32" aria-hidden="true"><path d="M0 0h10l12 16-12 16H0l12-16z" opacity=".29"/><path d="M14 0h10l12 16-12 16H14l12-16z" opacity=".58"/><path d="M28 0h10l12 16-12 16H28l12-16z"/></svg></button>
     <button class="mapButton" data-act="map"><i data-icon="map"></i>战区地图</button>
