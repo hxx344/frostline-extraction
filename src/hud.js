@@ -1,4 +1,4 @@
-import { obstacles, exits, caches, dist, start, sight, clamp, radius } from './zone.js'
+import { obstacles, exits, dist, start, sight, clamp, radius } from './zone.js'
 import { sum } from './economy.js'
 import { titleOf } from './inventory.js'
 import { extractTime, chargeTime } from './raid.js'
@@ -58,7 +58,7 @@ function marker(c, x, y, d, col, fill = ink) {
   c.strokeRect(-d / 2, -d / 2, d, d)
   c.restore()
 }
-function geo(c, game, scale, minimap = false) {
+function geo(c, game, scale, minimap = false, sites) {
   const s = scale
   const p = game?.p || { ...start, yaw: 0 }
   box(c, -42 * s, -50 * s, 84 * s, 100 * s, '#112737dc')
@@ -81,7 +81,7 @@ function geo(c, game, scale, minimap = false) {
   }
   if (!minimap)
     for (const x of [-16, 30]) text(c, '回收站', x * s, (x === 30 ? -18 : 9) * s, s * 1.7, white, 'center')
-  for (const b of game?.boxes || caches.map(([x, z, tier]) => ({ x, z, tier }))) {
+  for (const b of game?.boxes ?? sites) {
     if (b.open) continue
     if (minimap && dist(p, b) > 13 && !game?.ping) continue
     const r = minimap ? 3.8 : 1.36 * s
@@ -126,12 +126,12 @@ function geo(c, game, scale, minimap = false) {
   c.fill()
   c.restore()
 }
-export function areaMap(el, game) {
+export function areaMap(el, game, sites) {
   el.width = 840
   el.height = 1000
   const c = el.getContext('2d')
   c.translate(420, 500)
-  geo(c, game, 10)
+  geo(c, game, 10, false, sites)
 }
 function compass(c, p, W) {
   const heading = p.yaw * deg,

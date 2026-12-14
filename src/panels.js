@@ -35,18 +35,18 @@ export function panel(name, data, game, touch) {
     case 'help':
       return (
         head('操作指南') +
-        '<p class="explain">搜索带有<span class="warm">黄色或紫色菱形</span>的物资箱，收集至少一件物资。抵达<span class="good">绿色 A 或 B 撤离区</span>后，留在圈内 4 秒即可带回背包。倒地或超时会丢失普通背包中的物资，保险舱内的物资仍会入库。</p>' +
+        '<p class="explain">每局有 8 个物资箱，出生点附近的货运箱位置固定，其他 7 个随机分布。紫色菱形标记密封研究箱。带上至少一件物资，抵达<span class="good">绿色 A 或 B 撤离区</span>后，留在圈内 4 秒即可带回背包。倒地或超时会丢失普通背包中的物资，保险舱内的物资仍会入库。</p>' +
         (touch
           ? '<p>左侧摇杆移动，推到底冲刺，滑动右侧转向。长按搜索或脉冲按钮，轻点瞄准切换视野。</p>'
           : '<div class="hotkeys">' +
             keys.map(([a, b]) => '<div class="row">' + a + '<kbd>' + b + '</kbd></div>').join('') +
             '</div>') +
-        '<p class="explain">开箱后物资会逐件揭示，双击快速转移，拖动或点选后放入目标格。整理时战区照常运行，受击会中断搜索。扫描可短暂标记物资、巡逻兵和无人机。</p>'
+        '<p class="explain">巡逻兵和无人机会呼叫附近的支援。开箱后物资会逐件揭示，双击快速转移，拖动或点选后放入目标格。整理时战区照常运行，受击会中断搜索。扫描可短暂标记物资、巡逻兵和无人机。</p>'
       )
     case 'map':
       return (
         head('战区地图') +
-        '<canvas id="area"></canvas><div class="legend"><span>▲ 你的位置</span><span class="warm">◆ 物资箱</span><span style="color:#edb5ff">◆ 稀有物资</span><span class="good">◉ 撤离区</span></div>'
+        '<canvas id="area"></canvas><div class="legend"><span>▲ 你的位置</span><span class="warm">◆ 物资箱</span><span style="color:#edb5ff">◆ 密封研究箱</span><span class="good">◉ 撤离区</span></div>'
       )
     case 'settings':
       return (

@@ -113,26 +113,65 @@ for (const [x, z, w, d] of [
   [25, 0, 1, 5],
 ])
   block('rail', x, z, w, d, 1.04, yellow)
-// x, z, reward tier
-export const caches = [
-  [-2.2, 37, 0],
-  [6, 32.5, 0],
-  [-21, 19, 1],
-  [-34, 28, 1],
-  [1, 18, 0],
-  [20.5, 11.5, 1],
-  [32, 23, 1],
-  [-18, 5, 2],
-  [2, 2, 1],
-  [-8, -7.5, 1],
-  [12, -11, 1],
-  [31, -13, 2],
-  [32, -32, 2],
-  [-28, -29, 2],
-  [-4, -22, 1],
-  [-16, -35, 2],
-  [5, -36, 2],
+// Choose one site per sector. The first supply case stays near the insertion point.
+export const sectors = [
+  { tier: 0, points: [[-2.2, 37]] },
+  {
+    tier: 0,
+    points: [
+      [-21, 19],
+      [1, 18],
+    ],
+  },
+  {
+    tier: 1,
+    points: [
+      [-34, 28],
+      [-18, 5],
+    ],
+  },
+  {
+    tier: 1,
+    points: [
+      [32, 23],
+      [20.5, 11.5],
+    ],
+  },
+  {
+    tier: 1,
+    points: [
+      [-8, -7.5],
+      [2, 2],
+    ],
+  },
+  {
+    tier: 1,
+    points: [
+      [5, -36],
+      [-4, -22],
+    ],
+  },
+  {
+    tier: 2,
+    points: [
+      [-16, -35],
+      [-28, -29],
+    ],
+  },
+  {
+    tier: 2,
+    points: [
+      [31, -13],
+      [32, -32],
+    ],
+  },
 ]
+export function rollSites(random = Math.random) {
+  return sectors.map(({ tier, points }) => {
+    const [x, z] = points[Math.floor(random() * points.length)]
+    return { x, z, tier }
+  })
+}
 export const patrols = [
   [
     [0.6, 19],

@@ -113,6 +113,10 @@ b {
   background: #26374d;
   cursor: crosshair;
 }
+#world.looking {
+  cursor: none;
+  touch-action: none;
+}
 #hud,
 #flakes {
   pointer-events: none;
@@ -326,7 +330,7 @@ h1 {
   background:
     linear-gradient(to top, #ff813b 0 39%, transparent 39%) left bottom/24% 100%,
     linear-gradient(to top, #ff813b 0 69%, transparent 69%) center bottom/24% 100%,
-    linear-gradient(#c9e2fa63, #c9e2fa63) right bottom/24% 100%;
+    linear-gradient(#ff623a, #ff813b) right bottom/24% 100%;
   background-repeat: no-repeat;
 }
 .actions {

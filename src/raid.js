@@ -1,6 +1,7 @@
-import { caches, clamp, clear, dist, exits, patrols, radius, sight, start, wallDistance } from './zone.js'
+import { rollSites, clamp, clear, dist, exits, patrols, radius, sight, start, wallDistance } from './zone.js'
 import { Grid, makeCache, investigate, transfer } from './inventory.js'
 import { guards, tickSoldier } from './patrol.js'
+import { groundNavigation } from './navigation.js'
 
 export const duration = 720,
   chargeTime = 1.45,
@@ -17,7 +18,7 @@ function move(a, dx, dz, r, height = 0, blocked = null) {
   if (dz && clear(a.x, a.z + dz, r, height) && !blocked?.(a.x, a.z + dz)) a.z += dz
 }
 export class Raid {
-  constructor(mods, emit = () => {}) {
+  constructor(mods, emit = () => {}, sites = rollSites()) {
     this.emit = emit
     this.time = duration
     this.elapsed = 0
@@ -35,7 +36,10 @@ export class Raid {
     this.stamina = 100
     this.meds = 3
     this.charge = maxCharge
-    this.boxes = caches.map(([x, z, tier]) => makeCache(x, z, tier))
+    this.boxes = sites.map(({ x, z, tier }) => makeCache(x, z, tier))
+    this.nav = groundNavigation(sites)
+    this.relayUntil = 0
+    this.velocity = { x: 0, z: 0 }
     this.bots = patrols.map((route, i) => ({
       kind: 'drone',
       x: route[0][0],
@@ -47,7 +51,8 @@ export class Raid {
       yaw: Math.PI,
       hp: i < 3 ? 92 : 116,
       max: i < 3 ? 92 : 116,
-      next: 1.65,
+      next: 0.84,
+      engaged: false,
       seen: 0,
       flash: 0,
     }))
@@ -299,7 +304,14 @@ export class Raid {
       p.lift = floor
       p.vy = 0
     }
+    const lastX = p.x,
+      lastZ = p.z
     move(p, dx, dz, 0.41, p.lift, p.lift < 0.8 ? overCrate : null)
+    const ease = 1 - Math.exp(-8 * dt)
+    if (dt > 0) {
+      this.velocity.x += ((p.x - lastX) / dt - this.velocity.x) * ease
+      this.velocity.z += ((p.z - lastZ) / dt - this.velocity.z) * ease
+    }
     this.moving = !!(forward || side)
     const distance = Math.hypot(dx, dz)
     if (this.moving && !p.lift) {
@@ -355,8 +367,40 @@ export class Raid {
       this.extract = 0
     }
   }
+  reportContact(source) {
+    // Only one ally investigates the last sighting. No continuous tracking or global alert.
+    if (this.elapsed < this.relayUntil) return
+    let ally = null,
+      nearest = 18
+    for (const unit of this.bots) {
+      if (
+        unit === source ||
+        unit.kind !== 'soldier' ||
+        unit.hp <= 0 ||
+        unit.seen ||
+        unit.inquiry ||
+        unit.alert
+      )
+        continue
+      const d = dist(source, unit)
+      if (d < nearest) {
+        ally = unit
+        nearest = d
+      }
+    }
+    if (!ally) return
+    ally.last = { x: this.p.x, z: this.p.z }
+    ally.inquiry = 6
+    ally.repath = 0
+    this.relayUntil = this.elapsed + 6
+    this.emit('support', ally)
+  }
   launch(b, damage, speed) {
-    const dir = vec(b, this.p)
+    // A pulse can anticipate sustained movement but cannot follow a change of direction.
+    const lead = b.elite ? 0.76 : b.kind === 'drone' ? 0.56 : 0
+    const time = Math.min(0.36, (dist(b, this.p) / speed) * lead)
+    const dest = { x: this.p.x + this.velocity.x * time, y: this.p.y, z: this.p.z + this.velocity.z * time }
+    const dir = vec(b, time && sight(b, dest) ? dest : this.p)
     const scale = speed / Math.max(0.1, Math.hypot(dir.x, dir.y, dir.z))
     this.shots.push({
       x: b.x,
@@ -381,30 +425,34 @@ export class Raid {
       b.y = 1.82 + Math.sin(this.elapsed * 2 + b.i * 4) * 0.24
       b.flash = Math.max(0, b.flash - dt)
       b.seen = Math.max(0, b.seen - dt)
-      const visible = d < 27 && sight(b, p)
-      if (visible && (d < (this.crouch ? 10 : b.i === 0 ? 12 : 16) || this.kick > 0)) b.seen = 5
+      const visible = d < 28 && sight(b, p)
+      const radius = this.crouch ? 10 : b.i === 0 ? 12 : 18
+      if (visible && (d < radius || this.kick > 0)) b.seen = 5.5
       const engage = b.seen > 0 && visible
       const [x, z] = b.route[b.waypoint]
-      let tx = x - b.x,
-        tz = z - b.z
       if (engage) {
-        tx = p.x - b.x
-        tz = p.z - b.z
+        if (!b.engaged) this.reportContact(b)
+        b.last = { x: p.x, z: p.z }
         b.next -= dt
         if (b.next <= 0) {
-          b.next = 1.7 + 0.3 * Math.sin(b.i + this.elapsed)
-          this.launch(b, 15, 15)
+          b.next = 1.26 + 0.16 * Math.sin(b.i + this.elapsed)
+          this.launch(b, 16, 22)
         }
-      } else b.next = 1.35
+      } else b.next = b.seen ? Math.max(0.4, b.next - dt) : 0.84
+      b.engaged = engage
+      const pursue = b.seen > 0 && b.last
+      const tx = (pursue ? b.last.x : x) - b.x,
+        tz = (pursue ? b.last.z : z) - b.z
       const len = Math.hypot(tx, tz) || 1
-      if (!engage && len < 0.7) b.waypoint = (b.waypoint + 1) % b.route.length
+      if (!pursue && len < 0.7) b.waypoint = (b.waypoint + 1) % b.route.length
       b.yaw = Math.atan2(tx, tz)
-      const stride = (dt * (engage ? (d > 9 ? 2.35 : d < 4 ? -1.7 : 0) : 1.32)) / len
-      const sway = engage ? (Math.sin(this.elapsed * 1.1 + b.i) * dt * 0.85) / len : 0
+      const stride =
+        (dt * (engage ? (d > 9 ? 3.45 : d < 5 ? -2.45 : 0) : pursue ? (len > 1 ? 2.65 : 0) : 1.52)) / len
+      const sway = engage ? (Math.sin(this.elapsed * 1.84 + b.i) * dt * 2.25) / len : 0
       const oldX = b.x,
         oldZ = b.z
       move(b, tx * stride - tz * sway, tz * stride + tx * sway, 0.64, 1.2)
-      if (!engage && oldX === b.x && oldZ === b.z) b.waypoint = (b.waypoint + 1) % b.route.length
+      if (!pursue && oldX === b.x && oldZ === b.z) b.waypoint = (b.waypoint + 1) % b.route.length
     }
     this.shots = this.shots.filter((s) => {
       if (this.done) return false

@@ -1,4 +1,4 @@
-import { items, reward } from './economy.js'
+import { items, recipes, reward } from './economy.js'
 
 // An entry belongs to one grid. Its rectangle determines both occupancy and display.
 export const sizes = items.map((row) => row.slice(3, 5))
@@ -122,13 +122,9 @@ export function takeAll(source, to) {
 }
 export function makeCache(x, z, tier, kind = 'case', ids = null) {
   const grid = new Grid(5, 4)
-  const roll = () => Math.random()
   if (!ids) {
-    if (kind === 'drone') ids = [7, reward(0), 10]
-    else if (kind === 'soldier') ids = [8, roll() < 0.5 ? 9 : 10, reward(1)]
-    else if (tier === 2) ids = [reward(1), reward(2), reward(2, 0.37 + roll() * 0.63), roll() < 0.5 ? 10 : 5]
-    else if (tier === 1) ids = [reward(0), reward(1), roll() < 0.5 ? 9 : 10, reward(1)]
-    else ids = [reward(0, roll() * 0.54), roll() < 0.5 ? 9 : 10, reward(0, 0.54 + roll() * 0.46)]
+    const slots = kind === 'case' ? recipes.case[tier] : recipes[kind]
+    ids = slots.map((slot) => reward(slot))
   }
   for (const id of ids) {
     const grade = items[id][2]

@@ -4,7 +4,8 @@ import poster from '../art/lobby.png'
 import { insertIcons, icon } from './icons.js'
 import { initial, restore, sell, settle, upgrade } from './economy.js'
 import { Raid } from './raid.js'
-import { clamp } from './zone.js'
+import { clamp, rollSites } from './zone.js'
+import { bindLook } from './look.js'
 import { createScene } from './scene.js'
 import { drawHUD, fmt, areaMap } from './hud.js'
 import { panel } from './panels.js'
@@ -33,9 +34,15 @@ let state = 'home',
   info = {},
   last = 0,
   timer,
-  lockWasActive = false
-let drag = false,
-  requested = false
+  nextSites = rollSites()
+const mouse = mobile
+  ? null
+  : bindLook(
+      world,
+      () => state === 'play',
+      look,
+      () => show('pause')
+    )
 installArt()
 const inventory = new PackView($('inventory'), close, message, sound, mobile)
 insertIcons(document)
@@ -63,14 +70,12 @@ function refresh() {
 }
 function resetInput() {
   controls = {}
-  drag = false
   touches.clear()
   $('stick').firstElementChild.style.transform = ''
 }
 function release() {
   resetInput()
-  if (document.pointerLockElement) document.exitPointerLock()
-  lockWasActive = false
+  mouse?.release()
 }
 function show(name) {
   if (name && state === 'inventory') {
@@ -98,33 +103,14 @@ function show(name) {
   dialog.classList.toggle('narrow', ['settings', 'pause', 'loading', 'error', 'quit'].includes(name))
   dialog.innerHTML = panel(name, data, raid, mobile)
   dialog.scrollTop = 0
-  if (name === 'map') areaMap($('area'), state === 'paused' ? raid : null)
-}
-function mouseLock() {
-  if (
-    mobile ||
-    document.hidden ||
-    !document.hasFocus() ||
-    document.pointerLockElement ||
-    requested ||
-    !world.requestPointerLock
-  )
-    return
-  requested = true
-  try {
-    world.requestPointerLock()?.catch(() => {
-      requested = false
-    })
-  } catch {
-    requested = false
-  }
+  if (name === 'map') areaMap($('area'), state === 'paused' ? raid : null, nextSites)
 }
 function close(lock = true) {
   if (state === 'inventory') {
     raid.closeBag()
     inventory.hide()
     hud.hidden = false
-    resume(lock)
+    resume()
     return
   }
   if (page === 'catalog') {
@@ -150,7 +136,7 @@ function resume(lock = true) {
   state = 'play'
   show('')
   last = performance.now()
-  if (lock) mouseLock()
+  if (lock) mouse?.start()
   else if (!mobile) hint('点击战区锁定视角，按 Esc 释放鼠标', 3)
   sound.ambience(true)
 }
@@ -179,7 +165,7 @@ function event(kind, value) {
     return
   }
   if (kind === 'interrupt') {
-    close(false)
+    close()
     hint(value || '受到攻击，已退出整备', 2.3, '#ff9b65')
     return
   }
@@ -201,6 +187,11 @@ function event(kind, value) {
   }
   if (kind === 'down')
     hint(value.kind === 'soldier' ? '巡逻兵已击退   ·   可搜索背囊' : '巡逻机已击毁   ·   可搜索残骸', 1.8)
+  if (kind === 'support') {
+    if (state === 'inventory') message('警报已传出，附近巡逻兵正在赶来')
+    else hint('巡逻兵收到警报，正在赶来', 1.6, '#ffae6b')
+    return
+  }
   if (kind === 'alert' && state === 'inventory') message('巡逻兵正在接近，注意周围')
   if (kind === 'scan') hint('扫描完成   ·   信号持续 5 秒', 1.6, '#95f7ff')
   sound.play(kind)
@@ -216,13 +207,14 @@ async function start() {
   resetInput()
   sound.play('enter')
   world.hidden = false
-  mouseLock()
+  mouse?.start()
   try {
     if (!scene) {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       scene = await createScene(world, data.settings.quality)
     }
-    raid = new Raid(data.mods, event)
+    raid = new Raid(data.mods, event, nextSites)
+    nextSites = rollSites()
     info = { mobile }
     render()
     lobby.hidden = true
@@ -230,7 +222,7 @@ async function start() {
     state = 'play'
     show('')
     sound.ambience(true)
-    if (!document.pointerLockElement && !mobile) hint('按住鼠标拖动转向，点击画面锁定视角', 4)
+    if (document.hidden || !document.hasFocus()) show('pause')
     last = performance.now()
   } catch (err) {
     console.error(err)
@@ -335,28 +327,12 @@ dialog.addEventListener('change', (e) => {
   }
 })
 document.addEventListener('fullscreenchange', refresh)
-document.addEventListener('pointerlockerror', () => {
-  requested = false
-})
-document.addEventListener('pointerlockchange', () => {
-  requested = false
-  if (document.pointerLockElement === world) {
-    if (document.hidden || !document.hasFocus() || (state !== 'play' && state !== 'loading')) {
-      release()
-      return
-    }
-    lockWasActive = true
-  } else {
-    if (lockWasActive && state === 'play') show('pause')
-    lockWasActive = false
-  }
-})
 document.addEventListener('keydown', (e) => {
   const k = e.code
   if (state === 'inventory') {
     if (['Tab', 'Space', 'Escape', 'KeyR', 'Delete', 'KeyF'].includes(k)) e.preventDefault()
     if (e.repeat) return
-    if (k === 'Escape') close(false)
+    if (k === 'Escape') close()
     else inventory.handleKey(k)
     return
   }
@@ -394,6 +370,7 @@ document.addEventListener('keydown', (e) => {
     raid.browse()
     return
   }
+  mouse?.request()
   controls[k] = true
   raid.action(k)
 })
@@ -404,16 +381,10 @@ function look(dx, dy) {
   const sens = (0.00052 + data.settings.sensitivity * 0.000033) * (1 - raid.focus * 0.55)
   raid.turn(dx * sens, dy * sens)
 }
-document.addEventListener('mousemove', (e) => {
-  if (state === 'play' && !mobile && (document.pointerLockElement || drag)) look(e.movementX, e.movementY)
-})
 world.addEventListener('mousedown', (e) => {
   if (state !== 'play' || mobile) return
   sound.start()
-  if (!document.pointerLockElement) {
-    mouseLock()
-    drag = true
-  }
+  if (!document.pointerLockElement) mouse?.start()
   if (e.button === 0) {
     controls.fire = true
     raid.fire()
@@ -421,7 +392,6 @@ world.addEventListener('mousedown', (e) => {
   if (e.button === 2) controls.aim = true
 })
 document.addEventListener('mouseup', (e) => {
-  drag = false
   if (e.button === 0) controls.fire = false
   if (e.button === 2) controls.aim = false
 })

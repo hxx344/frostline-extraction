@@ -8,11 +8,12 @@
     "esbuild": "0.25.12"
   },
   "name": "frostline",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "odds": "node scripts/odds.mjs"
   },
   "description": "霜线行动 · 极昼前哨 | Offline 3D extraction game"
 }

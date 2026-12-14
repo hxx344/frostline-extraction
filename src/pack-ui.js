@@ -70,6 +70,7 @@ export class PackView {
     this.paint()
   }
   hide() {
+    if (this.drag && this.el.hasPointerCapture(this.drag.id)) this.el.releasePointerCapture(this.drag.id)
     this.cancel()
     this.el.hidden = true
     this.el.innerHTML = ''

@@ -2,7 +2,7 @@ import { transfer, takeAll } from '../src/inventory.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Raid, duration, maxCharge } from '../src/raid.js'
-import { exits, clear, start, caches, dist, sight } from '../src/zone.js'
+import { exits, clear, start, sectors, dist, sight } from '../src/zone.js'
 import { initial, restore, sell, settle, upgrade, sum } from '../src/economy.js'
 function run(raid, seconds, keys = {}) {
   for (let i = 0; i < Math.round(seconds * 100); i++) raid.tick(0.01, keys)
@@ -138,6 +138,8 @@ test('Damage consumes shields first, medkits restore health, death and timeout f
   assert.equal(sell(data), 0)
 })
 test('Every supply point and both exits are accessible from spawn without clipping solid geometry', () => {
+  // A route with every candidate site blocked also works for every subset.
+  const caches = sectors.flatMap((s) => s.points)
   const queue = [start],
     seen = new Set()
   for (const p of queue) {

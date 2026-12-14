@@ -52,15 +52,39 @@ export const mods = [
 ]
 export const sum = (ids) => ids.reduce((v, i) => v + items[i][1], 0)
 const pools = rarity.map((_, i) => items.flatMap((p, id) => (p[2] === i && id !== 7 && id !== 8 ? [id] : [])))
-// Cumulative drop rates. Rare research containers guarantee at least a blue component.
-const thresholds = [
-  [0.54, 0.86, 0.975, 0.998, 1, 1],
-  [0.1, 0.43, 0.78, 0.956, 0.995, 1],
-  [0, 0, 0.37, 0.72, 0.935, 1],
+// Each row totals 10,000. Columns follow rarity, from common to supreme.
+// Both the game and the odds report draw from the same slot definitions.
+export const weights = [
+  [6500, 2700, 700, 90, 10, 0],
+  [3800, 3300, 2160, 640, 93, 7],
+  [400, 1800, 4900, 2300, 530, 70],
 ]
-export function reward(tier, roll = Math.random(), pick = Math.random()) {
-  const pool = pools[thresholds[tier].findIndex((cap) => roll < cap)]
+export const recipes = {
+  case: [
+    ['common', 'supply', 0],
+    [1, 1, 1, 'supply'],
+    [2, 2, 2, 'supply'],
+  ],
+  soldier: ['tag', 'supply', 1],
+  drone: ['core', 0, 'cell'],
+  ground: [],
+}
+function fromGrade(grade, pick) {
+  const pool = pools[grade]
   return pool[Math.floor(pick * pool.length)]
+}
+export function reward(slot, roll = Math.random(), pick = Math.random()) {
+  if (slot === 'common') return fromGrade(0, pick)
+  if (slot === 'supply') return roll < 0.5 ? 9 : 10
+  if (slot === 'tag') return 8
+  if (slot === 'core') return 7
+  if (slot === 'cell') return 10
+  let limit = 0
+  for (const [grade, weight] of weights[slot].entries()) {
+    limit += weight
+    if (roll < limit / 10000) return fromGrade(grade, pick)
+  }
+  throw new RangeError('Invalid loot roll')
 }
 export function initial() {
   return {

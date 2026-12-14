@@ -122,17 +122,18 @@ export function poseSoldier(b, t) {
   const joints = b.bones
   const hip = 0.947 + 0.019 * blend * Math.sin(pace * 2 - 0.66)
   const fight = b.mode === 'combat'
+  const side = b.sidestep * blend
   rig.position.set(b.x, hip, b.z)
   rig.rotation.y = b.yaw
   joints.spine.rotation.set(
     (fight ? 0.18 : 0.065) + Math.cos(t * 2 + b.i) * 0.018 - b.flash * 1.48,
     Math.sin(pace) * blend * 0.095,
-    0
+    side * 0.095
   )
   joints.hood.rotation.y = fight ? 0 : Math.sin(t * 1.35 + b.i) * 0.33
   for (const s of [-1, 1]) {
     const phi = pace + (s === 1 ? 0 : Math.PI)
-    const z = 0.28 * Math.cos(phi) * blend + s * 0.064,
+    const z = 0.28 * Math.cos(phi) * blend * (1 - 0.78 * Math.abs(side)) + s * 0.064,
       lift = 0.133 * Math.max(0, Math.sin(phi)) * blend
     const dy = hip - 0.12 - lift,
       d = Math.min(0.879, Math.hypot(z, dy))
@@ -141,6 +142,7 @@ export function poseSoldier(b, t) {
     const knee = Math.PI - Math.acos((a * a + c * c - d * d) / (2 * a * c))
     const thigh = -Math.atan2(z, dy) - Math.acos((a * a + d * d - c * c) / (2 * a * d))
     joints['thigh' + s].rotation.x = thigh
+    joints['thigh' + s].rotation.z = side * 0.27 * Math.cos(phi) + s * Math.abs(side) * 0.09
     joints['shin' + s].rotation.x = knee
     joints['boot' + s].rotation.x = -knee - thigh
     joints['upper' + s].rotation.set(
