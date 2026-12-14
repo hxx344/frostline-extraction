@@ -1,0 +1,327 @@
+import { caches, clamp, clear, dist, exits, patrols, radius, sight, start, wallDistance } from './zone.js'
+import { items, reward } from './economy.js'
+
+export const duration = 720,
+  chargeTime = 1.45,
+  extractTime = 4,
+  searchTime = 0.8,
+  maxCharge = 30
+const tau = Math.PI * 2
+const vec = (a, b) => ({ x: b.x - a.x, y: b.y - a.y, z: b.z - a.z })
+function advance(p, dir, s) {
+  return { x: p.x + dir.x * s, y: p.y + dir.y * s, z: p.z + dir.z * s }
+}
+function move(a, dx, dz, r, height = 0, blocked = null) {
+  if (dx && clear(a.x + dx, a.z, r, height) && !blocked?.(a.x + dx, a.z)) a.x += dx
+  if (dz && clear(a.x, a.z + dz, r, height) && !blocked?.(a.x, a.z + dz)) a.z += dz
+}
+export class Raid {
+  constructor(mods, emit = () => {}) {
+    this.emit = emit
+    this.time = duration
+    this.elapsed = 0
+    this.p = { ...start, y: 1.68, yaw: 0, pitch: 0.015, lift: 0, vy: 0 }
+    this.kills = 0
+    this.hp = 100
+    this.armor = this.maxArmor = 40 + 20 * mods[1]
+    this.power = 34 + 5 * mods[2]
+    this.capacity = 6 + mods[0] * 2
+    this.bag = []
+    this.stamina = 100
+    this.meds = 3
+    this.charge = maxCharge
+    this.boxes = caches.map(([x, z, tier]) => ({ x, z, y: 0.64, id: reward(tier), tier, open: false }))
+    this.bots = patrols.map((route, i) => ({
+      x: route[0][0],
+      z: route[0][1],
+      y: 1.9,
+      route,
+      i,
+      waypoint: 1,
+      yaw: Math.PI,
+      hp: i < 3 ? 92 : 116,
+      max: i < 3 ? 92 : 116,
+      next: 1.65,
+      seen: 0,
+      flash: 0,
+    }))
+    this.shots = []
+    this.recharge =
+      this.lag =
+      this.search =
+      this.extract =
+      this.scan =
+      this.ping =
+      this.heal =
+      this.hurt =
+      this.hit =
+      this.kick =
+      this.walk =
+      this.step =
+      this.focus =
+        0
+  }
+  get dir() {
+    const { yaw, pitch } = this.p,
+      c = Math.cos(pitch)
+    return { x: Math.sin(yaw) * c, y: Math.sin(pitch), z: -Math.cos(yaw) * c }
+  }
+  turn(dx, dy) {
+    this.p.yaw = (this.p.yaw + dx) % tau
+    this.p.pitch = clamp(this.p.pitch - dy, -1.42, 1.42)
+  }
+  action(code) {
+    if (this.done) return
+    switch (code) {
+      case 'KeyR':
+        if (!this.recharge && this.charge < maxCharge && !this.heal) {
+          this.recharge = chargeTime
+          this.emit('charge')
+        }
+        break
+      case 'KeyQ':
+        if (!this.scan) {
+          this.scan = 15
+          this.ping = 5
+          this.emit('scan')
+        } else this.emit('text', '信号冷却中  ' + Math.ceil(this.scan) + ' 秒')
+        break
+      case 'KeyV':
+        if (this.heal) return
+        if (this.hp === 100 || !this.meds) {
+          this.emit('text', this.hp === 100 ? '生命值已满' : '医疗包已用完')
+          return
+        }
+        this.heal = 1.8
+        this.recharge = 0
+        this.emit('heal')
+        break
+      case 'Space':
+        if (this.p.lift === 0 && this.stamina >= 12) {
+          this.p.vy = 6.7
+          this.stamina -= 12
+        }
+        break
+    }
+  }
+  fire() {
+    if (this.lag > 0 || this.recharge || this.heal || this.done) return
+    if (!this.charge) {
+      this.action('KeyR')
+      return
+    }
+    this.charge--
+    this.lag = 0.11
+    this.kick = 0.105
+    const { p, dir } = this
+    let distance = wallDistance(p, dir, 90),
+      target
+    if (dir.y < 0) distance = Math.min(distance, -p.y / dir.y)
+    for (const b of this.bots) {
+      if (b.hp <= 0) continue
+      const d = vec(p, b),
+        t = d.x * dir.x + d.y * dir.y + d.z * dir.z
+      if (t <= 0 || t >= distance) continue
+      const q = advance(p, dir, t)
+      if (((q.x - b.x) ** 2 + (q.z - b.z) ** 2) / 0.69 ** 2 + ((q.y - b.y) / 0.51) ** 2 <= 1) {
+        distance = t
+        target = b
+      }
+    }
+    const end = advance(p, dir, distance)
+    this.emit('pulse', end)
+    if (target) {
+      target.hp -= this.power
+      target.seen = 7
+      target.flash = 0.12
+      this.hit = 0.17
+      if (target.hp <= 0) {
+        this.hit = 0.32
+        this.kills++
+        this.emit('down', target)
+        this.boxes.push({ x: target.x, z: target.z, y: 0.37, id: 7, tier: 1, open: false, drop: true })
+      } else this.emit('hit', end)
+    }
+    this.p.pitch = clamp(this.p.pitch + (this.focus > 0.5 ? 0.001 : 0.002), -1.42, 1.42)
+    if (!this.charge) this.action('KeyR')
+  }
+  take(n, from) {
+    this.hp = Math.max(0, this.hp - Math.max(n - this.armor, 0))
+    this.armor = Math.max(0, this.armor - n)
+    this.hurt = 0.55
+    this.hurtDir = Math.atan2(from.x - this.p.x, this.p.z - from.z)
+    this.emit('hurt')
+    if (!this.hp) this.finish(false, '生命信号中断')
+  }
+  finish(win, reason) {
+    if (this.done) return
+    this.emit('finish', { win, reason })
+    this.done = true
+  }
+  tick(dt, key) {
+    if (this.done) return
+    this.elapsed += dt
+    this.time = Math.max(0, duration - this.elapsed)
+    if (!this.time) {
+      this.finish(false, '极地风暴已抵达')
+      return
+    }
+    const { p } = this
+    for (const k of ['lag', 'hit', 'hurt', 'kick', 'scan', 'ping']) this[k] = Math.max(0, this[k] - dt)
+    if (this.recharge) {
+      this.recharge = Math.max(0, this.recharge - dt)
+      if (!this.recharge) {
+        this.charge = maxCharge
+        this.emit('ready')
+      }
+    }
+    if (this.heal) {
+      this.heal = Math.max(0, this.heal - dt)
+      if (!this.heal) {
+        this.hp = Math.min(100, this.hp + 55)
+        this.meds--
+        this.emit('ready')
+      }
+    }
+    const forward = Number(!!key.KeyW) - Number(!!key.KeyS) + (key.forward || 0)
+    const side = Number(!!key.KeyD) - Number(!!key.KeyA) + (key.side || 0)
+    this.crouch = key.KeyC || key.ControlLeft
+    this.running =
+      (key.ShiftLeft || key.ShiftRight) &&
+      forward > 0 &&
+      !this.crouch &&
+      this.stamina > 0 &&
+      !this.tired &&
+      !key.aim &&
+      !key.fire &&
+      !this.heal
+    this.stamina = clamp(this.stamina + dt * (this.running ? -14 : 10), 0, 100)
+    if (!this.stamina) this.tired = true
+    if (this.stamina > 18) this.tired = false
+    this.focus += ((key.aim && !this.heal && !this.recharge ? 1 : 0) - this.focus) * (1 - Math.exp(-16 * dt))
+    this.turn(
+      ((key.ArrowRight ? 1 : 0) - (key.ArrowLeft ? 1 : 0)) * dt * 1.85,
+      ((key.ArrowDown ? 1 : 0) - (key.ArrowUp ? 1 : 0)) * dt * 1.42
+    )
+    const sin = Math.sin(p.yaw),
+      cos = Math.cos(p.yaw)
+    const scale =
+      (dt * (this.running ? 8.2 : this.crouch ? 2.4 : this.focus > 0.3 || this.heal ? 2.9 : 4.9)) /
+      Math.max(1, Math.hypot(forward, side))
+    const dx = (side * cos + forward * sin) * scale,
+      dz = (side * sin - forward * cos) * scale
+    p.vy -= 18 * dt
+    p.lift = Math.max(0, p.lift + p.vy * dt)
+    const overCrate = (x, z) =>
+      this.boxes.some((b) => !b.drop && Math.abs(b.x - x) < 1.06 && Math.abs(b.z - z) < 0.81)
+    // Only the low barriers and supply cases are below the jump apex.
+    const floor = !clear(p.x, p.z, 0.41, 0) ? 1.04 : overCrate(p.x, p.z) ? 0.8 : 0
+    if (p.lift <= floor) {
+      p.lift = floor
+      p.vy = 0
+    }
+    move(p, dx, dz, 0.41, p.lift, p.lift < 0.8 ? overCrate : null)
+    this.moving = !!(forward || side)
+    const distance = Math.hypot(dx, dz)
+    if (this.moving && !p.lift) {
+      this.walk += distance * 2.2
+      this.step += distance
+      if (this.step > 1.85) {
+        this.step = 0
+        this.emit('step')
+      }
+    }
+    p.y +=
+      ((this.crouch ? 1.01 : 1.68) + p.lift + (this.moving ? 0.034 * Math.sin(this.walk * 2) : 0) - p.y) *
+      (1 - Math.exp(-dt * 22))
+    if (key.fire) this.fire()
+    this.patrol(dt)
+    if (this.done) return
+    let closest = 2.95,
+      nearby = null
+    for (const b of this.boxes) {
+      const d = dist(b, p)
+      if (!b.open && d < closest && sight(p, b)) {
+        nearby = b
+        closest = d
+      }
+    }
+    if (nearby !== this.nearby) this.search = 0
+    this.nearby = nearby
+    if (key.KeyF && nearby && !this.heal && !key.fire && this.bag.length < this.capacity) {
+      this.search += dt
+      if (this.search >= searchTime) {
+        this.search = 0
+        nearby.open = true
+        this.bag.push(nearby.id)
+        this.emit('loot', items[nearby.id])
+        this.nearby = null
+      }
+    } else this.search = 0
+    this.exit = exits.find((e) => dist(e, p) < radius)
+    if (this.exit && this.bag.length) {
+      if (!this.extract) this.emit('evac')
+      this.extract += dt
+      if (this.extract >= extractTime) this.finish(true, this.exit.title)
+    } else {
+      if (this.extract) this.emit('text', '已离开撤离区，倒计时中断')
+      this.extract = 0
+    }
+  }
+  patrol(dt) {
+    const p = this.p
+    for (const b of this.bots) {
+      if (b.hp <= 0) continue
+      const d = dist(b, p)
+      b.y = 1.82 + Math.sin(this.elapsed * 2 + b.i * 4) * 0.24
+      b.flash = Math.max(0, b.flash - dt)
+      b.seen = Math.max(0, b.seen - dt)
+      const visible = d < 27 && sight(b, p)
+      if (visible && (d < (this.crouch ? 10 : 16) || this.kick > 0)) b.seen = 5
+      const engage = b.seen > 0 && visible
+      const [x, z] = b.route[b.waypoint]
+      let tx = x - b.x,
+        tz = z - b.z
+      if (engage) {
+        tx = p.x - b.x
+        tz = p.z - b.z
+        b.next -= dt
+        if (b.next <= 0) {
+          b.next = 1.7 + 0.3 * Math.sin(b.i + this.elapsed)
+          const dir = vec(b, p)
+          const s = 15 / Math.max(0.1, Math.hypot(dir.x, dir.y, dir.z))
+          this.shots.push({
+            x: b.x,
+            y: b.y,
+            z: b.z,
+            dir: { x: dir.x * s, y: dir.y * s, z: dir.z * s },
+            life: 2.3,
+            from: b,
+          })
+          this.emit('danger', b)
+        }
+      } else b.next = 1.35
+      const len = Math.hypot(tx, tz) || 1
+      if (!engage && len < 0.7) b.waypoint = (b.waypoint + 1) % b.route.length
+      b.yaw = Math.atan2(tx, tz)
+      const stride = (dt * (engage ? (d > 9 ? 2.35 : d < 4 ? -1.7 : 0) : 1.32)) / len
+      const sway = engage ? (Math.sin(this.elapsed * 1.1 + b.i) * dt * 0.85) / len : 0
+      const oldX = b.x,
+        oldZ = b.z
+      move(b, tx * stride - tz * sway, tz * stride + tx * sway, 0.64, 1.2)
+      if (!engage && oldX === b.x && oldZ === b.z) b.waypoint = (b.waypoint + 1) % b.route.length
+    }
+    this.shots = this.shots.filter((s) => {
+      if (this.done) return false
+      const next = advance(s, s.dir, dt)
+      s.life -= dt
+      if (s.life < 0 || !sight(s, next)) return false
+      Object.assign(s, next)
+      if (dist(s, p) < 0.57 && s.y >= p.lift && s.y <= p.y + 0.26) {
+        this.take(15, s.from)
+        return false
+      }
+      return true
+    })
+  }
+}

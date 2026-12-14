@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#101c29">
+<title>霜线行动 · 极昼前哨 | FROSTLINE</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<canvas id="world" hidden></canvas>
+<canvas id="hud" hidden></canvas>
+<main id="lobby">
+  <div id="poster"></div>
+  <div class="tone"></div>
+  <canvas id="flakes"></canvas>
+  <header>
+    <div class="brand">
+      <svg class="insignia" viewBox="0 0 72 56" fill="currentColor" aria-hidden="true">
+        <path d="M0 51 30 3h15L15 51zM23 51l17-27 8 12-9 15z"/>
+        <path fill="#ff692a" d="m49 8 23 43H55L41 22z"/>
+      </svg>
+      <div><strong>霜线行动</strong><span>FROSTLINE</span></div>
+    </div>
+    <nav aria-label="主导航">
+      <button data-act="home" class="active">行动大厅</button>
+      <button data-act="vault">战备仓库</button>
+      <button data-act="log">行动记录</button>
+    </nav>
+    <div class="tools">
+      <div class="balance" title="可用信用点"><i data-icon="credit"></i><b id="balance"></b></div>
+      <button class="tool" data-act="audio" id="audio" title="开关声音" aria-label="开关声音"><i data-icon="sound"></i></button>
+      <button class="tool" data-act="settings" title="设置" aria-label="设置"><i data-icon="settings"></i></button>
+      <button class="tool" data-act="full" id="fullscreen" title="切换全屏" aria-label="切换全屏"><i data-icon="full"></i></button>
+    </div>
+  </header>
+  <section id="mission">
+    <div class="sector"><span class="slashes"></span>SECTOR 07<span class="tickline"></span></div>
+    <h1>极昼前哨</h1>
+    <div class="subtitle">POLAR OUTPOST</div>
+    <div class="brief">
+      <span><i data-icon="user"></i>单人搜打撤</span>
+      <span><i data-icon="time"></i><b>12:00</b></span>
+      <span><i class="bars"></i>中等风险</span>
+    </div>
+  </section>
+  <div class="actions">
+    <button class="primary deploy" data-act="start"><span>开始行动</span><svg viewBox="0 0 50 32" aria-hidden="true"><path d="M0 0h10l12 16-12 16H0l12-16z" opacity=".29"/><path d="M14 0h10l12 16-12 16H14l12-16z" opacity=".58"/><path d="M28 0h10l12 16-12 16H28l12-16z"/></svg></button>
+    <button class="mapButton" data-act="map"><i data-icon="map"></i>战区地图</button>
+  </div>
+  <footer>
+    <button data-act="help"><i data-icon="keyboard"></i>操作指南<kbd>H</kbd></button>
+    <div class="weather"><i data-icon="ice"></i>−38°C<span></span>78°13′ N &nbsp; 15°38′ E</div>
+  </footer>
+</main>
+<div id="touch" hidden>
+  <div id="look"></div><div id="stick"><span></span></div>
+  <button data-act="map" data-touch="map">地图</button><button data-act="bag" data-touch="bag">背包</button><button data-act="pause" data-touch="pause" aria-label="暂停">Ⅱ</button>
+  <button data-touch="fire">脉冲</button><button data-touch="KeyF">搜索</button><button data-touch="aim">瞄准</button>
+  <button data-touch="KeyV">治疗</button><button data-touch="KeyQ">扫描</button><button data-touch="Space">跳跃</button>
+</div>
+<div id="veil" hidden><section id="dialog" role="dialog" aria-modal="true" aria-label="行动面板"></section></div>
+<div id="notice" role="status"></div>
+<script>/*APP*/</script>
+</body></html>
+<!--LICENSE-->

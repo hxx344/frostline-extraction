@@ -1,0 +1,473 @@
+import poster from '../art/lobby.png'
+import { insertIcons, icon } from './icons.js'
+import { initial, restore, sell, settle, upgrade } from './economy.js'
+import { Raid } from './raid.js'
+import { clamp } from './zone.js'
+import { createScene } from './scene.js'
+import { drawHUD, fmt, areaMap } from './hud.js'
+import { panel } from './panels.js'
+import { Sound } from './audio.js'
+
+const $ = (id) => document.getElementById(id)
+const world = $('world'),
+  hud = $('hud'),
+  lobby = $('lobby'),
+  veil = $('veil'),
+  dialog = $('dialog'),
+  touch = $('touch')
+const key = 'frostline.raid.v1'
+const mobile = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && innerWidth < 980)
+let data = initial()
+try {
+  data = restore(localStorage.getItem(key))
+} catch {}
+const sound = new Sound(data.settings)
+let state = 'home',
+  page = '',
+  previous = '',
+  scene,
+  raid,
+  controls = {},
+  info = {},
+  last = 0,
+  timer,
+  lockWasActive = false
+let drag = false,
+  requested = false
+insertIcons(document)
+$('poster').style.backgroundImage = 'url("' + poster + '")'
+function message(s) {
+  const n = $('notice')
+  clearTimeout(timer)
+  n.textContent = s
+  n.classList.add('on')
+  timer = setTimeout(() => n.classList.remove('on'), 2450)
+}
+function save() {
+  try {
+    localStorage.setItem(key, JSON.stringify(data))
+  } catch {
+    message('浏览器存储不可用，本次进度仅保留在当前页面')
+  }
+  refresh()
+}
+function refresh() {
+  $('balance').textContent = fmt(data.credits)
+  $('audio').innerHTML = icon(data.settings.muted ? 'mute' : 'sound')
+  $('fullscreen').innerHTML = icon(document.fullscreenElement ? 'shrink' : 'full')
+  sound.sync()
+}
+function resetInput() {
+  controls = {}
+  drag = false
+  touches.clear()
+  $('stick').firstElementChild.style.transform = ''
+}
+function release() {
+  resetInput()
+  if (document.pointerLockElement) document.exitPointerLock()
+  lockWasActive = false
+}
+function show(name) {
+  if (name && state === 'play') {
+    state = 'paused'
+    sound.ambience(false)
+    release()
+  }
+  if (page === 'pause' && (name === 'settings' || name === 'help')) previous = 'pause'
+  else if (!['settings', 'help'].includes(name)) previous = ''
+  page = name
+  veil.hidden = !name
+  lobby.inert = !!name
+  touch.hidden = !(mobile && state === 'play')
+  if (!name) {
+    dialog.innerHTML = ''
+    return
+  }
+  dialog.classList.toggle('narrow', ['settings', 'pause', 'loading', 'error', 'quit'].includes(name))
+  dialog.innerHTML = panel(name, data, raid, mobile)
+  dialog.scrollTop = 0
+  if (name === 'map') areaMap($('area'), state === 'paused' ? raid : null)
+}
+function mouseLock() {
+  if (mobile || document.pointerLockElement || requested || !world.requestPointerLock) return
+  requested = true
+  try {
+    world.requestPointerLock()?.catch(() => {
+      requested = false
+    })
+  } catch {
+    requested = false
+  }
+}
+function close() {
+  if (page === 'loading') return
+  if (page === 'result' || page === 'error') {
+    home()
+    return
+  }
+  if (previous === 'pause' || page === 'quit') {
+    show('pause')
+    return
+  }
+  if (state === 'paused') {
+    resume()
+    return
+  }
+  show('')
+}
+function resume() {
+  state = 'play'
+  show('')
+  last = performance.now()
+  mouseLock()
+  sound.ambience(true)
+}
+function home() {
+  state = 'home'
+  release()
+  sound.ambience(false)
+  lobby.hidden = false
+  world.hidden = hud.hidden = true
+  raid = null
+  show('')
+  refresh()
+}
+function event(kind, value) {
+  if (kind === 'finish') {
+    settle(data, raid, value.win, value.reason)
+    state = 'result'
+    release()
+    save()
+    sound.ambience(false)
+    sound.play(value.win ? 'win' : 'loss')
+    show('result')
+    return
+  }
+  if (kind === 'text') {
+    hint(value)
+    return
+  }
+  if (kind === 'loot') hint('已回收   ' + value[0] + '    +' + fmt(value[1]), 2.6, '#9affdf')
+  if (kind === 'down') hint('巡逻机已击毁   ·   可搜索残骸', 1.8)
+  if (kind === 'scan') hint('扫描完成   ·   信号持续 5 秒', 1.6, '#95f7ff')
+  sound.play(kind)
+  if (['pulse', 'hit', 'down'].includes(kind)) scene.effect(kind, value)
+}
+function hint(msg, time = 2.45, color) {
+  info = { msg, until: raid.elapsed + time, color, mobile }
+}
+async function start() {
+  if (state === 'loading') return
+  state = 'loading'
+  show('loading')
+  resetInput()
+  sound.play('enter')
+  world.hidden = false
+  mouseLock()
+  try {
+    if (!scene) {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      scene = await createScene(world, data.settings.quality)
+    }
+    raid = new Raid(data.mods, event)
+    info = { mobile }
+    render()
+    lobby.hidden = true
+    hud.hidden = false
+    state = 'play'
+    show('')
+    sound.ambience(true)
+    if (!document.pointerLockElement && !mobile) hint('按住鼠标拖动转向，点击画面锁定视角', 4)
+    last = performance.now()
+  } catch (err) {
+    console.error(err)
+    state = 'error'
+    release()
+    world.hidden = hud.hidden = true
+    show('error')
+  }
+}
+function render() {
+  scene.draw(raid)
+  drawHUD(hud, raid, scene, info)
+}
+async function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  } catch {
+    message('当前窗口不支持全屏')
+  }
+}
+function action(name, i) {
+  sound.start()
+  if (name !== 'start') sound.play('click')
+  switch (name) {
+    case 'start':
+      start()
+      break
+    case 'audio':
+      data.settings.muted = !data.settings.muted
+      save()
+      if (page === 'settings') show(page)
+      break
+    case 'full':
+      toggleFullscreen()
+      break
+    case 'close':
+      close()
+      break
+    case 'resume':
+      resume()
+      break
+    case 'home':
+      home()
+      break
+    case 'abandon':
+      raid.finish(false, '主动放弃行动')
+      break
+    case 'sell': {
+      const n = sell(data)
+      save()
+      show('vault')
+      message('已出售物资   +' + fmt(n) + ' 信用点')
+      break
+    }
+    case 'upgrade':
+      if (upgrade(data, i)) {
+        save()
+        show('vault')
+        message('装备升级完成')
+        sound.play('ready')
+      }
+      break
+    case 'discard':
+      raid.bag.splice(i, 1)
+      show('bag')
+      break
+    default:
+      show(name)
+  }
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-act]')
+  if (b && !b.disabled) {
+    b.blur()
+    action(b.dataset.act, Number(b.dataset.index))
+  } else if (e.target === veil && !['result', 'quit', 'pause'].includes(page)) close()
+})
+dialog.addEventListener('input', (e) => {
+  const k = e.target.dataset.setting
+  if (!k) return
+  const v = Number(e.target.value)
+  data.settings[k] = v
+  if (k === 'quality') {
+    scene?.resize(v)
+    if (raid) render()
+  } else $('val-' + k).textContent = v
+  if (k === 'volume' && v > 0) data.settings.muted = false
+  save()
+})
+dialog.addEventListener('change', (e) => {
+  if (e.target.dataset.setting === 'volume') {
+    show('settings')
+    sound.play('ready')
+  }
+})
+document.addEventListener('fullscreenchange', refresh)
+document.addEventListener('pointerlockerror', () => {
+  requested = false
+})
+document.addEventListener('pointerlockchange', () => {
+  requested = false
+  if (document.pointerLockElement === world) {
+    if (state !== 'play' && state !== 'loading') {
+      release()
+      return
+    }
+    lockWasActive = true
+    info = { mobile }
+  } else {
+    if (lockWasActive && state === 'play') show('pause')
+    lockWasActive = false
+  }
+})
+document.addEventListener('keydown', (e) => {
+  const k = e.code
+  if (e.repeat) return
+  if ((k === 'Tab' && raid) || ((k === 'Space' || k.startsWith('Arrow')) && state === 'play'))
+    e.preventDefault()
+  if (state === 'loading') return
+  if (page) {
+    if (
+      k === 'Escape' ||
+      (k === 'Tab' && page === 'bag') ||
+      (k === 'KeyM' && page === 'map') ||
+      (k === 'KeyH' && page === 'help') ||
+      (k === 'KeyP' && page === 'pause')
+    ) {
+      e.preventDefault()
+      close()
+    }
+    return
+  }
+  if (e.altKey || e.metaKey || (e.ctrlKey && state !== 'play')) return
+  if (k === 'KeyH' || k === 'KeyM') {
+    show(k === 'KeyH' ? 'help' : 'map')
+    return
+  }
+  if (state === 'home' && k === 'Enter' && !e.target.closest('button')) {
+    action('start')
+    return
+  }
+  if (state !== 'play') return
+  if (k === 'Escape' || k === 'KeyP') {
+    show('pause')
+    return
+  }
+  if (k === 'Tab') {
+    show('bag')
+    return
+  }
+  controls[k] = true
+  raid.action(k)
+})
+document.addEventListener('keyup', (e) => {
+  controls[e.code] = false
+})
+function look(dx, dy) {
+  const sens = (0.00052 + data.settings.sensitivity * 0.000033) * (1 - raid.focus * 0.55)
+  raid.turn(dx * sens, dy * sens)
+}
+document.addEventListener('mousemove', (e) => {
+  if (state === 'play' && !mobile && (document.pointerLockElement || drag)) look(e.movementX, e.movementY)
+})
+world.addEventListener('mousedown', (e) => {
+  if (state !== 'play' || mobile) return
+  sound.start()
+  if (!document.pointerLockElement) {
+    mouseLock()
+    drag = true
+  }
+  if (e.button === 0) {
+    controls.fire = true
+    raid.fire()
+  }
+  if (e.button === 2) controls.aim = true
+})
+document.addEventListener('mouseup', (e) => {
+  drag = false
+  if (e.button === 0) controls.fire = false
+  if (e.button === 2) controls.aim = false
+})
+document.addEventListener('contextmenu', (e) => {
+  if (state === 'play') e.preventDefault()
+})
+function blur() {
+  resetInput()
+  if (state === 'play') show('pause')
+}
+window.addEventListener('blur', blur)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) blur()
+})
+
+const stick = $('stick'),
+  touches = new Map()
+function moveFinger(e) {
+  const f = touches.get(e.pointerId)
+  if (!f || state !== 'play') return
+  if (f.mode === 'stick') {
+    const r = stick.getBoundingClientRect(),
+      x = e.clientX - r.left - r.width / 2,
+      y = e.clientY - r.top - r.height / 2
+    const scale = Math.max(37, Math.hypot(x, y))
+    controls.forward = -y / scale
+    controls.side = x / scale
+    controls.ShiftLeft = controls.forward > 0.85
+    stick.firstElementChild.style.transform =
+      'translate(' + (x / scale) * 30 + 'px,' + (y / scale) * 30 + 'px)'
+  } else if (f.mode === 'look' || f.mode === 'fire') look((e.clientX - f.x) * 2.2, (e.clientY - f.y) * 2.2)
+  f.x = e.clientX
+  f.y = e.clientY
+}
+touch.addEventListener('pointerdown', (e) => {
+  // Let menu buttons finish the tap before swapping the overlay under the finger.
+  if (e.target.closest('[data-act]')) return
+  e.preventDefault()
+  const mode = e.target.closest('button')?.dataset.touch || (e.target.closest('#stick') ? 'stick' : 'look')
+  if (mode === 'aim') {
+    controls.aim = !controls.aim
+    return
+  }
+  touches.set(e.pointerId, { mode, x: e.clientX, y: e.clientY })
+  touch.setPointerCapture(e.pointerId)
+  if (mode !== 'look' && mode !== 'stick') {
+    controls[mode] = true
+    raid.action(mode)
+    if (mode === 'fire') raid.fire()
+  }
+  moveFinger(e)
+})
+touch.addEventListener('pointermove', moveFinger)
+for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
+  touch.addEventListener(name, (e) => {
+    const f = touches.get(e.pointerId)
+    if (!f) return
+    if (f.mode === 'stick') {
+      controls.forward = controls.side = 0
+      controls.ShiftLeft = false
+      stick.firstElementChild.style.transform = ''
+    } else controls[f.mode] = false
+    touches.delete(e.pointerId)
+  })
+
+const snow = $('flakes'),
+  flakes = Array.from({ length: 152 }, () => [Math.random(), Math.random(), Math.random()])
+function resize() {
+  const scale = Math.min(1.7, devicePixelRatio)
+  hud.width = innerWidth * scale
+  hud.height = innerHeight * scale
+  snow.width = innerWidth
+  snow.height = innerHeight
+  scene?.resize()
+  if (raid && state !== 'play') render()
+}
+window.addEventListener('resize', resize)
+let dust = 0
+const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches
+function wind(t) {
+  if (!motion || t - dust < 33) return
+  dust = t
+  const c = snow.getContext('2d'),
+    w = snow.width,
+    h = snow.height
+  c.clearRect(0, 0, w, h)
+  for (const [u, v, r] of flakes) {
+    const x = (u * w + t * 0.000045 * w * (0.19 + r) + 26 * Math.sin(t * 0.0004 + v * 9)) % w
+    const y = (v * h + t * 0.000049 * h * (0.17 + r)) % h
+    c.strokeStyle = 'rgba(228,245,255,' + (0.12 + 0.51 * r) + ')'
+    c.lineWidth = 0.55 + 1.51 * r
+    c.beginPath()
+    c.moveTo(x, y)
+    c.lineTo(x + 3 * r, y + 1.5 * r)
+    c.stroke()
+  }
+}
+function loop(now) {
+  requestAnimationFrame(loop)
+  if (!lobby.hidden) wind(now)
+  if (state !== 'play') return
+  let dt = clamp((now - last) / 1000, 0, 0.25)
+  last = now
+  while (dt > 0 && state === 'play') {
+    const step = Math.min(0.016, dt)
+    raid.tick(step, controls)
+    dt -= step
+  }
+  if (state === 'play') render()
+}
+refresh()
+resize()
+requestAnimationFrame(loop)
