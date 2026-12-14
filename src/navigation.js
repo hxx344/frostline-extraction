@@ -1,4 +1,4 @@
-import { clear, dist, obstacles } from './zone.js'
+import { clear, dist, obstacles, width, depth, bounds as area } from './zone.js'
 
 // Build once per raid, so inactive crate sites never block moving characters.
 export function groundNavigation(sites) {
@@ -28,56 +28,65 @@ export function groundNavigation(sites) {
     }
     return true
   }
-  // Lazy half-metre navigation lattice. Return just the next visible turn.
-  // Replan on a timer when a moving target leaves the straight path.
-  const stride = 169
-  let lanes
-  function lattice() {
-    if (lanes) return lanes
-    lanes = new Array(stride * 201)
-    for (let z = -49.5; z < 50; z += 0.5)
-      for (let x = -41.5; x < 42; x += 0.5) {
-        if (walkable(x, z)) lanes[(z * 2 + 100) * stride + x * 2 + 84] = { x, z }
-      }
-    return lanes
+  // Rasterize expanded footprints, not the entire world against every wall.
+  const stride = width * 2 + 1,
+    count = stride * (depth * 2 + 1)
+  const col = (x) => (x - area.west) * 2,
+    row = (z) => (z - area.north) * 2
+  const point = (k) => ({ x: area.west + (k % stride) / 2, z: area.north + Math.floor(k / stride) / 2 })
+  let solid, prev, queue
+  function rasterize() {
+    solid = new Uint8Array(count)
+    prev = new Int32Array(count)
+    queue = new Int32Array(count)
+    solid.fill(1, 0, stride)
+    solid.fill(1, count - stride)
+    for (let i = 0; i < count; i += stride) solid[i] = solid[i + stride - 1] = 1
+    for (const [x0, x1, z0, z1] of bounds) {
+      const left = Math.max(0, Math.floor(col(x0)) + 1),
+        right = Math.min(stride, Math.ceil(col(x1)))
+      for (let i = Math.max(0, Math.floor(row(z0)) + 1); i < Math.min(depth * 2, Math.ceil(row(z1))); i++)
+        solid.fill(1, i * stride + left, i * stride + right)
+    }
   }
+  const offsets = [1, -1, stride, -stride]
   function detour(a, target) {
-    const nodes = lattice(),
-      prev = new Int32Array(nodes.length).fill(-1)
-    const queue = []
-    const base = (Math.round(a.z * 2) + 100) * stride + Math.round(a.x * 2) + 84
-    for (const offset of [0, 1, -1, stride, -stride, stride - 1, stride + 1, -stride + 1, -stride - 1]) {
+    if (!solid) rasterize()
+    prev.fill(-1)
+    let length = 0
+    const base = Math.round(row(a.z)) * stride + Math.round(col(a.x))
+    for (const offset of [0, ...offsets, stride - 1, stride + 1, -stride + 1, -stride - 1]) {
       const k = base + offset
-      if (nodes[k] && segment(a, nodes[k])) {
-        queue.push(k)
+      if (solid[k] === 0 && segment(a, point(k))) {
+        queue[length++] = k
         prev[k] = k
         break
       }
     }
-    if (!queue.length) return a
+    if (!length) return a
     let best = queue[0],
       range = Infinity
-    for (let i = 0; i < queue.length; i++) {
+    for (let i = 0; i < length; i++) {
       const k = queue[i],
-        distance = dist(nodes[k], target)
+        p = point(k),
+        distance = dist(p, target)
       if (distance < range) {
         best = k
         range = distance
       }
-      if (range < 1.22 && segment(nodes[k], target)) {
+      if (distance < 1.22 && (distance < 0.55 || segment(p, target))) {
         best = k
         break
       }
-      for (const offset of [1, -1, stride, -stride]) {
+      for (const offset of offsets) {
         const next = k + offset
-        if (!nodes[next] || prev[next] !== -1) continue
+        if (solid[next] || prev[next] !== -1) continue
         prev[next] = k
-        queue.push(next)
+        queue[length++] = next
       }
     }
-    while (prev[best] !== best && !segment(a, nodes[best])) best = prev[best]
-    return nodes[best]
+    while (prev[best] !== best && !segment(a, point(best))) best = prev[best]
+    return point(best)
   }
-
   return { walkable, segment, detour }
 }

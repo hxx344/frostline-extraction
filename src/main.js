@@ -4,7 +4,7 @@ import poster from '../art/lobby.png'
 import { insertIcons, icon } from './icons.js'
 import { initial, restore, sell, settle, upgrade } from './economy.js'
 import { Raid } from './raid.js'
-import { clamp, rollSites } from './zone.js'
+import { clamp, rollSites, cabins, bounds, width, depth, venueAt } from './zone.js'
 import { bindLook } from './look.js'
 import { createScene } from './scene.js'
 import { drawHUD, fmt, areaMap } from './hud.js'
@@ -34,7 +34,8 @@ let state = 'home',
   info = {},
   last = 0,
   timer,
-  nextSites = rollSites()
+  nextSites = rollSites(),
+  nextTarget = null
 const mouse = mobile
   ? null
   : bindLook(
@@ -100,10 +101,28 @@ function show(name) {
     return
   }
   dialog.classList.toggle('book', name === 'catalog')
+  dialog.classList.toggle('chart', name === 'map')
   dialog.classList.toggle('narrow', ['settings', 'pause', 'loading', 'error', 'quit'].includes(name))
   dialog.innerHTML = panel(name, data, raid, mobile)
   dialog.scrollTop = 0
-  if (name === 'map') areaMap($('area'), state === 'paused' ? raid : null, nextSites)
+  if (name === 'map') plot()
+}
+function plot() {
+  const current = state === 'paused' ? raid : null
+  const target = current ? current.waypoint : nextTarget
+  areaMap($('area'), current, nextSites, target)
+  for (const b of dialog.querySelectorAll('[data-dest]'))
+    b.setAttribute('aria-pressed', String(b.dataset.dest === target?.code))
+  $('navHelp').textContent = target
+    ? '已标记 ' + target.title + '，再次选择取消'
+    : '选择建筑标记入口，入内后指引物资位置。'
+}
+function mark(site) {
+  if (!site) return
+  if (state === 'paused') raid.waypoint = raid.waypoint === site ? null : site
+  else nextTarget = nextTarget === site ? null : site
+  sound.play('click')
+  plot()
 }
 function close(lock = true) {
   if (state === 'inventory') {
@@ -214,6 +233,8 @@ async function start() {
       scene = await createScene(world, data.settings.quality)
     }
     raid = new Raid(data.mods, event, nextSites)
+    raid.waypoint = nextTarget
+    nextTarget = null
     nextSites = rollSites()
     info = { mobile }
     render()
@@ -302,6 +323,20 @@ document.addEventListener('click', (e) => {
   } else if (e.target === veil && !['result', 'quit', 'pause'].includes(page)) close()
 })
 dialog.addEventListener('click', (e) => {
+  if (page === 'map') {
+    const link = e.target.closest('[data-dest]')
+    if (link) mark(cabins.find((v) => v.code === link.dataset.dest))
+    else if (e.target.id === 'area') {
+      const r = e.target.getBoundingClientRect()
+      mark(
+        venueAt({
+          x: bounds.west + ((e.clientX - r.left) * width) / r.width,
+          z: bounds.north + ((e.clientY - r.top) * depth) / r.height,
+        })
+      )
+    }
+    return
+  }
   const filter = e.target.closest('[data-grade]')
   if (!filter) return
   for (const node of dialog.querySelectorAll('[data-grade]')) node.classList.toggle('chosen', node === filter)

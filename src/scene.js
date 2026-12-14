@@ -3,7 +3,7 @@ import * as T from 'three'
 import { materials, skyline, Forge } from './forge.js'
 import { outpost } from './outpost.js'
 import { lootModel, pulseRig, sentinel } from './models.js'
-import { exits } from './zone.js'
+import { exits, cabins, stacks, venueAt } from './zone.js'
 import { chargeTime } from './raid.js'
 import { Optics } from './optics.js'
 
@@ -23,8 +23,7 @@ function atmosphere(m) {
     [-6.3, 4.1, 32],
     [7.5, 8.4, 5],
     [-23, 9, -14],
-    [36, 6.8, -13],
-    [-13, 7.4, 8],
+    ...cabins.map((b) => [b.x - b.w * 0.41, b.h + 4.2, b.z + b.d * 0.4]),
     [30, 7, 37],
     [-35, 12, -13],
   ]) {
@@ -50,14 +49,7 @@ function atmosphere(m) {
   }
   const plumes = []
   for (const [x, y, z, s] of [
-    [-25, 30, -62, 1],
-    [45, 28, -65, 1],
-    [55, 22, -58, 1],
-    [-61, 32, 12, 1],
-    [61, 24, 30, 1],
-    [-53, 21, 61, 1],
-    [16, 30, 65, 1],
-    [23, 23, 65, 1],
+    ...stacks.map(([x, z, h]) => [x, h + 1, z, 1]),
     [-12, 10, 30, 0.4],
     [23, 12, 28, 0.35],
     [-13, 8.8, -15, 0.35],
@@ -101,15 +93,23 @@ function flurry() {
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.BufferAttribute(data, 3))
   const mat = new T.ShaderMaterial({
-    uniforms: { clock: { value: 0 }, scale: { value: 400 } },
+    uniforms: {
+      clock: { value: 0 },
+      scale: { value: 400 },
+      roofs: { value: cabins.map((b) => new T.Vector4(b.x, b.z, b.w / 2, b.d / 2)) },
+    },
     vertexShader: `
-    uniform float clock; uniform float scale;
+    uniform float clock; uniform float scale; uniform vec4 roofs[${cabins.length}];
     varying float a;
     void main(){
       vec3 v=position+vec3(1.65*clock+sin(position.z+clock), -clock*(1.2+.45*sin(position.x)),clock*.58);
       v=mod(v-cameraPosition+21.,42.)-21.;
       vec4 p=viewMatrix*vec4(v+cameraPosition,1.);
       a=(1.-smoothstep(10.,21.,length(v)))*smoothstep(.1,1.15,-p.z);
+      for(int i=0;i<${cabins.length};i++){
+        vec4 b=roofs[i];
+        if(all(lessThan(abs((v+cameraPosition).xz-b.xy),b.zw))) a=0.;
+      }
       gl_PointSize=clamp((.023+.023*abs(sin(position.y)))*scale/max(.06,-p.z),1.,9.);
       gl_Position=projectionMatrix*p;
     }`,
@@ -174,18 +174,22 @@ export async function createScene(canvas, quality) {
   reflection.mapping = T.EquirectangularReflectionMapping
   scene.environment = reflection
   scene.environmentIntensity = 0.48
-  const sun = light(23, 55, -37, 3.12)
+  const sun = light(46, 110, -74, 3.12)
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
-  Object.assign(sun.shadow.camera, { left: -64, right: 64, top: 62, bottom: -62, near: 1, far: 165 })
+  Object.assign(sun.shadow.camera, { left: -84, right: 84, top: 84, bottom: -84, near: 1, far: 290 })
   sun.shadow.camera.updateProjectionMatrix()
   sun.shadow.normalBias = 0.027
   sun.shadow.bias = -0.00019
   const sky = skyline(m.sky),
     snow = flurry(),
-    fog = new T.FogExp2(0xabc7e0, 0.0125)
+    fog = new T.FogExp2(0xabc7e0, 0.009)
   scene.fog = fog
-  scene.add(sky, outpost(m), sun, sun.target, new T.HemisphereLight(0xd4eaff, 0x97b7dc, 1.43), snow)
+  const district = outpost(m)
+  const halls = district.children.filter((o) => o.userData.venue)
+  const orbit = halls.find((o) => o.userData.hologram).userData.hologram
+  const fill = new T.PointLight(0x8aeaff, 0, 27, 1.55)
+  scene.add(sky, district, fill, sun, sun.target, new T.HemisphereLight(0xd4eaff, 0x97b7dc, 1.43), snow)
   const vapor = exits.map((e) => plume(m, e))
   const weather = atmosphere(m)
   scene.add(...vapor, weather.group)
@@ -295,6 +299,25 @@ export async function createScene(canvas, quality) {
   }
   function draw(game) {
     const { p, focus, elapsed: t } = game
+    // Keep shadow texels local to the player as the larger map scrolls.
+    const sx = Math.round(p.x / 24) * 24,
+      sz = Math.round(p.z / 24) * 24
+    if (sx !== sun.target.position.x || sz !== sun.target.position.z || game !== previous) {
+      sun.target.position.set(sx, 0, sz)
+      sun.position.set(sx + 46, 110, sz - 74)
+      renderer.shadowMap.needsUpdate = true
+    }
+    for (const wing of halls) {
+      const v = wing.userData.venue
+      wing.visible = Math.hypot(v.x - p.x, v.z - p.z) < 213
+    }
+    orbit.rotation.set(0.24, t * 0.21, 0.13)
+    const interior = venueAt(p)
+    if (interior) {
+      fill.color.setHex(interior.light)
+      fill.position.set(p.x, 5.5, p.z)
+      fill.intensity = 23
+    } else fill.intensity = 0
     if (game !== previous) {
       actors.clear()
       effects = []

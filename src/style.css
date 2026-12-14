@@ -664,11 +664,188 @@ select {
   color: #c2d8e9;
   justify-content: center;
 }
+#dialog.chart {
+  width: min(94vw, calc(54dvh + 23rem));
+  padding: 1.25rem 1.6rem;
+  max-height: 94dvh;
+}
+.chart .panelhead {
+  margin-bottom: 0.85rem;
+  padding-bottom: 0.75rem;
+}
+.mapBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 17.8rem;
+  gap: 1.4rem;
+  align-items: start;
+}
 #area {
   display: block;
-  width: min(100%, 48dvh);
-  aspect-ratio: 84/100;
-  margin: 0.4rem auto 0.94rem;
+  width: 100%;
+  margin: 0 auto 0.68rem;
+  outline: 1px solid #537086;
+  cursor: crosshair;
+}
+.chart .legend {
+  font-size: 0.78rem;
+  gap: 0.72rem;
+  flex-wrap: wrap;
+}
+.mapTitle,
+.destinations button {
+  display: flex;
+  align-items: center;
+}
+.mapTitle {
+  justify-content: space-between;
+  letter-spacing: 0.04em;
+  font-weight: bold;
+  font-size: 1.08rem;
+  border-top: 2px solid var(--hot);
+  padding: 0.79rem 0.14rem;
+}
+.mapTitle b {
+  font-size: 1.04em;
+  color: #b3c6d5;
+}
+.destinations {
+  display: grid;
+  gap: clamp(4px, 1vh, 12px);
+}
+.destinations button {
+  justify-content: flex-start;
+  text-align: left;
+  padding: clamp(0.32rem, 1.14vh, 0.95rem) 0.75rem;
+  background: #23394bc2;
+  border: 1px solid transparent;
+  border-left: 3px solid var(--accent);
+  gap: 0.85rem;
+}
+.destinations button:hover {
+  background: #2d4c63;
+}
+.destinations button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, #122231);
+}
+.destinations strong {
+  font:
+    600 1.53rem Raj,
+    sans-serif;
+  color: var(--accent);
+  width: 1.65rem;
+}
+.destinations span {
+  display: grid;
+  gap: 0.12rem;
+  font-size: 0.93rem;
+  font-weight: 600;
+}
+#dialog .destinations small {
+  font-size: 0.74rem;
+  color: #b2c5d8;
+  font-weight: 400;
+}
+.destinations b {
+  margin-left: auto;
+  font-size: 1.03rem;
+  color: #eff9fe;
+}
+.navHelp {
+  margin-top: 0.85rem;
+  color: #9eddea;
+  font-size: 0.82rem;
+  line-height: 1.6;
+}
+@media (max-height: 740px) and (min-width: 761px) {
+  .chart .panelhead {
+    font-size: 0.85em;
+  }
+  .mapTitle {
+    padding: 0.45rem 0.1rem;
+  }
+  .destinations button {
+    padding: 0.35rem 0.7rem;
+  }
+  .destinations {
+    gap: 4px;
+  }
+  .chart .legend {
+    gap: 0.5rem;
+    font-size: 0.73rem;
+  }
+}
+@media (max-width: 760px) {
+  #dialog.chart {
+    padding: 1rem;
+    width: min(94vw, 500px);
+  }
+  .mapBody {
+    grid-template-columns: 1fr;
+    gap: 0.7rem;
+  }
+  .destinations {
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+  }
+  .destinations button {
+    gap: 0.44rem;
+    padding: 0.5rem;
+  }
+  .destinations strong {
+    font-size: 1.2rem;
+    width: 1.1rem;
+  }
+  .destinations b {
+    font-size: 0.87rem;
+  }
+  #dialog .destinations small {
+    display: none;
+  }
+  .destinations span {
+    font-size: 0.79rem;
+  }
+  .mapTitle {
+    font-size: 0.98rem;
+  }
+  .chart .legend {
+    gap: 0.51rem;
+    font-size: 0.73rem;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #dialog.chart {
+    width: 94vw;
+    padding: 0.6rem 1rem;
+  }
+  .mapBody {
+    grid-template-columns: minmax(10rem, 57dvh) minmax(0, 1fr);
+    gap: 1rem;
+  }
+  .destinations {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .destinations button {
+    gap: 0.55rem;
+  }
+  .mapTitle {
+    padding: 0.3em;
+  }
+  #dialog .destinations small {
+    display: none;
+  }
+  .destinations span {
+    font-size: 0.78rem;
+  }
+  .destinations strong {
+    font-size: 1.14rem;
+  }
+  .destinations b {
+    font-size: 0.83rem;
+  }
+  .navHelp {
+    margin-top: 0.5rem;
+  }
 }
 .stack {
   display: grid;

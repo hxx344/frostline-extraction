@@ -2,7 +2,7 @@ import { transfer, takeAll } from '../src/inventory.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Raid, duration, maxCharge } from '../src/raid.js'
-import { exits, clear, start, sectors, dist, sight } from '../src/zone.js'
+import { exits, clear, start, sectors, dist, sight, rollSites, roomAt, venueAt } from '../src/zone.js'
 import { initial, restore, sell, settle, upgrade, sum } from '../src/economy.js'
 function run(raid, seconds, keys = {}) {
   for (let i = 0; i < Math.round(seconds * 100); i++) raid.tick(0.01, keys)
@@ -29,9 +29,10 @@ test('A continuous walking route can recover a case and escape with patrols acti
   assert.equal(takeAll(r.container.grid, r.pack), 1)
   r.closeBag()
   run(r, 1.2, { KeyS: true })
-  run(r, 8.7, { KeyA: true })
-  run(r, 5.1, { KeyW: true, ShiftLeft: true })
-  run(r, 1.55, { KeyD: true })
+  // Stay on the south service road before turning north past the hangar.
+  run(r, 24.7, { KeyA: true })
+  run(r, 21.43, { KeyW: true })
+  run(r, 1.45, { KeyD: true })
   assert.equal(r.exit, exits[0])
   run(r, 4.1)
   assert.equal(data.stats.wins, 1)
@@ -44,6 +45,34 @@ test('A continuous walking route can recover a case and escape with patrols acti
   assert.equal(data.credits, credits + sum(r.bag))
   settle(data, r, true, 'A')
   assert.equal(data.stats.runs, 1)
+})
+test('A player can loot a side room, cross the command hall and extract through its north door', () => {
+  const r = new Raid(
+    [0, 0, 0],
+    undefined,
+    rollSites(() => 0)
+  )
+  r.bots = []
+  // Begin by the south-west research case. All other movement uses normal controls.
+  Object.assign(r.p, { x: 57, z: -143 })
+  assert.equal(roomAt(r.p).title, '轨道档案库')
+  run(r, 0.8, { KeyF: true })
+  assert.equal(r.container?.tier, 2)
+  run(r, 12)
+  assert.ok(takeAll(r.container.grid, r.pack) > 0)
+  r.closeBag()
+  // Step clear of the open case, then go through the side doorway.
+  run(r, 0.5, { KeyD: true })
+  run(r, 0.82, { KeyW: true })
+  run(r, 3.07, { KeyD: true })
+  assert.equal(roomAt(r.p).title, '中央大厅')
+  run(r, 7.76, { KeyW: true })
+  run(r, 1.32, { KeyD: true })
+  run(r, 6.73, { KeyW: true })
+  assert.equal(venueAt(r.p), undefined)
+  assert.equal(r.exit, exits[1])
+  run(r, 4.1)
+  assert.equal(r.done, true)
 })
 test('North pad refuses empty packs, leaving it interrupts extraction', () => {
   const r = fresh()

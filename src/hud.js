@@ -1,4 +1,20 @@
-import { obstacles, exits, dist, start, sight, clamp, radius } from './zone.js'
+import {
+  obstacles,
+  exits,
+  dist,
+  start,
+  sight,
+  clamp,
+  radius,
+  bounds,
+  depth,
+  width,
+  roads,
+  cabins,
+  roomAt,
+  venueAt,
+  destination,
+} from './zone.js'
 import { sum } from './economy.js'
 import { titleOf } from './inventory.js'
 import { extractTime, chargeTime } from './raid.js'
@@ -58,50 +74,73 @@ function marker(c, x, y, d, col, fill = ink) {
   c.strokeRect(-d / 2, -d / 2, d, d)
   c.restore()
 }
-function geo(c, game, scale, minimap = false, sites) {
-  const s = scale
+function geo(c, game, s, minimap = false, sites, target = game?.waypoint) {
   const p = game?.p || { ...start, yaw: 0 }
-  box(c, -42 * s, -50 * s, 84 * s, 100 * s, '#112737dc')
+  const { west, east, north, south } = bounds
+  const nearby = (o) => !minimap || (Math.abs(o.x - p.x) < 22 + o.w / 2 && Math.abs(o.z - p.z) < 22 + o.d / 2)
+  box(c, west * s, north * s, width * s, depth * s, '#102839')
   c.lineWidth = 1
-  for (let i = -40; i <= 40; i += 10) line(c, i * s, -50 * s, i * s, 50 * s, '#94bed924')
-  for (let i = -50; i <= 50; i += 10) line(c, -42 * s, i * s, 42 * s, i * s, '#94bed924')
-  for (const b of obstacles) {
-    box(
-      c,
-      b.left * s,
-      b.back * s,
-      b.w * s,
-      b.d * s,
-      b.kind === 'rail' ? '#61737c' : b.kind === 'cargo' ? '#93664b' : '#486071'
-    )
-    if (b.kind === 'lab') {
-      box(c, b.left * s, b.back * s, b.w * s, 1.6, '#84a4b8')
-      if (!minimap) text(c, b.code, b.x * s, b.z * s, 2.6 * s, '#c1d9e5', 'center', true)
+  const step = minimap ? 10 : 20
+  for (let i = Math.ceil(west / step) * step; i < east; i += step)
+    line(c, i * s, north * s, i * s, south * s, '#94bed923')
+  for (let i = Math.ceil(north / step) * step; i < south; i += step)
+    line(c, west * s, i * s, east * s, i * s, '#94bed923')
+  for (const [x, z, w, d] of roads) box(c, (x - w / 2) * s, (z - d / 2) * s, w * s, d * s, '#284357')
+  for (const v of cabins) {
+    if (!nearby(v)) continue
+    const color = '#' + v.light.toString(16).padStart(6, '0')
+    box(c, (v.x - v.w / 2) * s, (v.z - v.d / 2) * s, v.w * s, v.d * s, color + (v === target ? '60' : '22'))
+    if (v === target) {
+      c.lineWidth = minimap ? 2 : 5
+      c.strokeStyle = '#8cffff'
+      c.strokeRect((v.x - v.w / 2 - 1) * s, (v.z - v.d / 2 - 1) * s, (v.w + 2) * s, (v.d + 2) * s)
     }
+    for (const gate of v.doors) {
+      if (!gate.outer) continue
+      const w = (gate.horizontal ? gate.span : 1.3) * s,
+        h = (gate.horizontal ? 1.3 : gate.span) * s
+      box(c, gate.x * s - w / 2, gate.z * s - h / 2, w, h, color)
+    }
+  }
+  const tints = { rail: '#6f828c', wall: '#a0bac9', cargo: '#986249', stack: '#476079', fixture: '#385265' }
+  for (const b of obstacles) {
+    if (!nearby(b)) continue
+    box(c, b.left * s, b.back * s, b.w * s, b.d * s, tints[b.kind] || '#486071')
+    if (b.kind === 'lab') box(c, b.left * s, b.back * s, b.w * s, minimap ? 1.6 : 3, '#84a4b8')
   }
   if (!minimap)
-    for (const x of [-16, 30]) text(c, '回收站', x * s, (x === 30 ? -18 : 9) * s, s * 1.7, white, 'center')
+    for (const v of cabins) {
+      const color = '#' + v.light.toString(16).padStart(6, '0')
+      const size = v.large ? 8.3 : 6
+      box(c, (v.x - size * 0.79) * s, (v.z - size * 0.51) * s, 1.58 * size * s, size * 1.02 * s, '#07121fff')
+      text(c, v.code, v.x * s, v.z * s, size * s, color, 'center', true)
+    }
   for (const b of game?.boxes ?? sites) {
-    if (b.open) continue
-    if (minimap && dist(p, b) > 13 && !game?.ping) continue
-    const r = minimap ? 3.8 : 1.36 * s
-    marker(c, b.x * s, b.z * s, r, b.tier === 2 ? '#ecabff' : '#ffe58e', b.tier === 2 ? '#d270ee' : '#ffc967')
+    if (b.open || (minimap && dist(p, b) > 16 && !game?.ping)) continue
+    const r = minimap ? 4.4 : 3.82 * s
+    const tint = b.tier === 2 ? '#ec9aff' : '#ffd267'
+    marker(c, b.x * s, b.z * s, r, white, tint)
   }
   for (const e of exits) {
-    const x = e.x * s,
-      z = e.z * s
-    circle(c, x, z, radius * s, '#1caf8d66')
-    circle(c, x, z, radius * s, mint, 1.35)
-    text(c, e.code, x, z, minimap ? 14 : 4.32 * s, mint, 'center', true)
+    const r = minimap ? radius : 5.8
+    circle(c, e.x * s, e.z * s, r * s, '#14635e')
+    circle(c, e.x * s, e.z * s, r * s, mint, minimap ? 1.35 : 3)
+    text(c, e.code, e.x * s, e.z * s, minimap ? 14 : 8.8 * s, mint, 'center', true)
     if (!minimap) {
-      box(c, x - 7.35 * s, z + 4.7 * s, 14.7 * s, 3.7 * s, '#102330df')
-      text(c, e.title, x, z + 6.6 * s, 2.33 * s, mint, 'center')
+      const cx = clamp(e.x, west + 18, east - 18)
+      box(c, (cx - 15.5) * s, (e.z + 6.35) * s, 31 * s, 6.8 * s, '#071624ed')
+      text(c, e.title, cx * s, (e.z + 9.7) * s, 5.12 * s, mint, 'center')
     }
+  }
+  if (!minimap) {
+    text(c, 'N ↑', (west + 8) * s, (north + 8) * s, 6.1 * s, white, 'center', true)
+    line(c, (east - 29) * s, (south - 6) * s, (east - 9) * s, (south - 6) * s, '#d4effb', 4)
+    text(c, '20 m', (east - 19) * s, (south - 10) * s, 4.7 * s, white, 'center', true)
   }
   if (game)
     for (const b of game.bots)
       if (b.hp > 0 && (game.ping || b.seen || b.inquiry)) {
-        const radius = minimap ? 3 : s * 0.92
+        const radius = minimap ? 3 : s * 1.6
         if (b.kind === 'soldier')
           marker(c, b.x * s, b.z * s, radius * 1.64, amber, b.mode === 'combat' ? red : amber)
         else circle(c, b.x * s, b.z * s, radius, red)
@@ -109,7 +148,7 @@ function geo(c, game, scale, minimap = false, sites) {
   c.save()
   c.translate(p.x * s, p.z * s)
   c.rotate(p.yaw)
-  const r = minimap ? 7 : s * 1.76
+  const r = minimap ? 7 : s * 3.95
   c.beginPath()
   c.moveTo(0, 0)
   c.arc(0, 0, r * 5, -PI * 0.72, -PI * 0.28)
@@ -126,12 +165,13 @@ function geo(c, game, scale, minimap = false, sites) {
   c.fill()
   c.restore()
 }
-export function areaMap(el, game, sites) {
-  el.width = 840
-  el.height = 1000
+export function areaMap(el, game, sites, target) {
+  const s = 5
+  el.width = width * s
+  el.height = depth * s
   const c = el.getContext('2d')
-  c.translate(420, 500)
-  geo(c, game, 10, false, sites)
+  c.translate(-bounds.west * s, -bounds.north * s)
+  geo(c, game, s, false, sites, target)
 }
 function compass(c, p, W) {
   const heading = p.yaw * deg,
@@ -217,6 +257,12 @@ export function drawHUD(el, game, scene, info) {
   text(c, 'N', bx + size / 2, by + 10, 15, white, 'center', true)
   box(c, bx, by + size, size, 25, ink)
   text(c, info?.mobile ? '战区地图' : 'M   战区地图', bx + size * 0.5, by + size + 13, 13, white, 'center')
+  const here = venueAt(p)
+  if (here && H > 520) {
+    const label = here.large ? roomAt(p, here)?.title : here.title
+    box(c, bx, by + size + 27, size, 25, ink)
+    text(c, here.code + '   ' + (label || here.title), bx + size / 2, by + size + 40, 13, '#93f4ff', 'center')
+  }
   const rx = W - 30
   box(c, rx - 201, 27, 201, 77, ink)
   box(c, rx - 3, 27, 3, 77, amber)
@@ -230,6 +276,36 @@ export function drawHUD(el, game, scene, info) {
     14,
     game.bag.length ? mint : danger
   )
+  const goal = game.waypoint
+  if (goal) {
+    const inside = here === goal
+    const at = destination(goal, p, game.boxes)
+    const a = Math.atan2(at.x - p.x, p.z - at.z) - p.yaw
+    const distance = Math.ceil(dist(p, at))
+    const compact = W < 750
+    const markerX = clamp(
+      x + Math.atan2(Math.sin(a), Math.cos(a)) * W * 0.26,
+      compact ? 102 : 287,
+      compact ? W - 102 : W - 333
+    )
+    const navLabel =
+      goal.code + ' ' + (inside ? (at.open ? '已搜空' : '物资箱') : goal.title) + '  ' + distance + ' m'
+    const y = compact ? by + size + 80 : H < 600 ? 84 : 99
+    box(c, markerX - 94, y - 15, 188, 29, ink)
+    text(c, navLabel, markerX, y, 13, '#93f4ff', 'center')
+    c.save()
+    c.translate(markerX - 80, y)
+    c.rotate(a)
+    c.beginPath()
+    c.moveTo(0, -8)
+    c.lineTo(5, 6)
+    c.lineTo(0, 3)
+    c.lineTo(-5, 6)
+    c.closePath()
+    c.fillStyle = '#74edff'
+    c.fill()
+    c.restore()
+  }
   let lastPin
   for (const e of exits) {
     if (game.exit === e) continue
@@ -257,7 +333,8 @@ export function drawHUD(el, game, scene, info) {
       tag(c, pos[0] * W, pos[1] * H, '', Math.ceil(d) + ' m', b.tier === 2 ? '#ec9aff' : '#ffd267', 14)
   }
   for (const b of game.bots) {
-    if (b.hp <= 0 || (!game.ping && ((!b.seen && !b.inquiry && !b.alert) || !sight(p, b)))) continue
+    if (b.hp <= 0 || dist(b, p) > 45 || (!game.ping && ((!b.seen && !b.inquiry && !b.alert) || !sight(p, b))))
+      continue
     const pos = scene.project(b.x, b.y + 0.79, b.z)
     if (!pos) continue
     const mx = pos[0] * W,

@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import surface from '../art/plating.png'
 import snow from '../art/ice.png'
 import mountain from '../art/horizon.png'
-import { buildings, cabins } from './zone.js'
+import { buildings, cabins, width, depth } from './zone.js'
 
 function drawn(w, h, paint) {
   const c = document.createElement('canvas')
@@ -15,34 +15,74 @@ function drawn(w, h, paint) {
   t.anisotropy = 4
   return t
 }
-const codes = [...buildings, ...cabins].map((b) => b.code).concat(['A1', 'B2'])
+const signs = [
+  ...buildings.map((b) => [b.code, b.code, '极 地   /   FROSTLINE']),
+  ...cabins.map((b) => [b.code, b.code, b.title + '    /    SECTOR']),
+  ...cabins.flatMap((b) =>
+    b.rooms.slice(1).map((r, i) => [b.code + '-' + i, '0' + (i + 1), r.title + '    /    ' + b.code])
+  ),
+  ['A1', 'A1', '撤 离    /    EXIT'],
+  ['B2', 'B2', '撤 离    /    EXIT'],
+]
+const codes = signs.map((s) => s[0])
+const side = Math.ceil(Math.sqrt(codes.length))
 const atlas = () =>
-  drawn(2048, 2048, (c) => {
-    for (const [i, code] of codes.entries()) {
+  drawn(side * 384, side * 384, (c) => {
+    for (const [i, [id, code, name]] of signs.entries()) {
       c.save()
-      c.translate((i % 4) * 512, Math.floor(i / 4) * 512)
+      c.scale(0.75, 0.75)
+      c.translate((i % side) * 512, Math.floor(i / side) * 512)
       c.fillStyle = '#eef7fa'
       c.fillRect(24, 40, 58, 14)
       c.fillRect(99, 40, 290, 3)
       c.font = 'bold 30px sans-serif'
-      c.fillText('NORTH    /    SECTOR', 22, 98)
+      c.fillText(id.includes('-') ? 'DECK    /    ' + id : 'NORTH    /    SECTOR', 22, 98)
       c.font = '900 346px Arial'
       c.fillText(code, 8, 387, 466)
-      c.font = 'bold 38px sans-serif'
-      c.fillText(
-        i < buildings.length
-          ? '极 地   /   FROSTLINE'
-          : i < buildings.length + 2
-            ? '回 收 站    /    DEPOT'
-            : '撤 离    /    EXIT',
-        26,
-        458,
-        445
-      )
+      c.font = 'bold 41px "Microsoft YaHei",sans-serif'
+      c.fillText(name, 26, 458, 455)
       for (let j = 0; j < 3; j++) c.fillRect(414 + j * 24, 36, 12, 19)
       c.restore()
     }
   })
+function screen() {
+  return drawn(1024, 512, (c, w, h) => {
+    c.fillStyle = '#061b29'
+    c.fillRect(0, 0, w, h)
+    c.strokeStyle = '#164458'
+    c.lineWidth = 1
+    for (let x = 0; x < w; x += 32) c.strokeRect(x, 0, 32, h)
+    for (let y = 0; y < h; y += 32) c.strokeRect(0, y, w, 32)
+    c.font = '700 28px Arial'
+    c.fillStyle = '#88edff'
+    c.fillText('FROSTLINE    /    STATION   TELEMETRY', 27, 46)
+    c.fillStyle = '#ff9f42'
+    c.fillText('07    LIVE', 850, 46)
+    c.translate(257, 279)
+    for (let i = 0; i < 8; i++) {
+      c.strokeStyle = i === 6 ? '#66efff' : i === 4 ? '#ff8737' : '#277891'
+      c.lineWidth = i === 6 ? 7 : 3
+      c.beginPath()
+      c.arc(0, 0, 46 + i * 21, i * 0.52, i * 0.52 + 4.08 + i * 0.17)
+      c.stroke()
+    }
+    c.fillStyle = '#abf5ff'
+    c.font = 'bold 36px Arial'
+    c.fillText('93', -20, 12)
+    c.font = 'bold 22px monospace'
+    for (let i = 0; i < 6; i++) {
+      c.fillStyle = i === 3 ? '#ff9646' : '#74dfef'
+      c.fillText(['FLOW', 'TEMP', 'POWER', 'SYNC', 'PHASE', 'LOAD'][i], 250, i * 55 - 160)
+      for (let j = 0; j < 27; j++) c.fillRect(352 + j * 13, i * 55 - 177, 9, j < 12 + i * 2 ? 18 : 4)
+    }
+    c.strokeStyle = '#7ef1ff'
+    c.lineWidth = 3
+    c.beginPath()
+    for (let i = 0; i < 451; i += 3)
+      c.lineTo(250 + i, 160 + Math.cos(i * 0.02) * 13 + Math.sin(i * 0.06) * 8 + (i % 59) * 0.18)
+    c.stroke()
+  })
+}
 function soft(blend = false, alpha = 1) {
   return new T.MeshBasicMaterial({
     map: drawn(128, 128, (c) => {
@@ -72,7 +112,7 @@ export async function materials() {
     t.anisotropy = 8
   }
   ice.wrapS = ice.wrapT = T.MirroredRepeatWrapping
-  ice.repeat.set(11, 13)
+  ice.repeat.set((width + 12) / 8.6, (depth + 12) / 8.6)
   const drift = ice.clone()
   drift.repeat.set(1, 1)
   const metal = (opts = {}) =>
@@ -102,6 +142,7 @@ export async function materials() {
       metalness: 0.08,
     }),
     lit: new T.MeshBasicMaterial({ vertexColors: true }),
+    display: new T.MeshBasicMaterial({ vertexColors: true, map: screen() }),
     letters: new T.MeshBasicMaterial({ vertexColors: true, alphaTest: 0.33, map: atlas() }),
     glow: soft(true, 0.64),
     occlusion: soft(false, 0.79),
@@ -152,7 +193,7 @@ export class Forge {
       const u = a.uv.getX(i),
         w = a.uv.getY(i)
       if (label === -1) set.uv.push(u, w)
-      else set.uv.push((u + (label % 4)) / 4, (w + 3 - Math.floor(label / 4)) / 4)
+      else set.uv.push((u + (label % side)) / side, (w + side - 1 - Math.floor(label / side)) / side)
     }
     if (g.index) for (const i of g.index.array) set.idx.push(i + offset)
     else for (let i = 0; i < a.position.count; i++) set.idx.push(offset + i)

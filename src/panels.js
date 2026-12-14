@@ -1,3 +1,4 @@
+import { cabins, width, depth, start, dist, destination } from './zone.js'
 import { goods, catalog } from './loot-view.js'
 import { icon } from './icons.js'
 import { fmt, clock } from './hud.js'
@@ -35,7 +36,7 @@ export function panel(name, data, game, touch) {
     case 'help':
       return (
         head('操作指南') +
-        '<p class="explain">每局有 8 个物资箱，出生点附近的货运箱位置固定，其他 7 个随机分布。紫色菱形标记密封研究箱。带上至少一件物资，抵达<span class="good">绿色 A 或 B 撤离区</span>后，留在圈内 4 秒即可带回背包。倒地或超时会丢失普通背包中的物资，保险舱内的物资仍会入库。</p>' +
+        '<p class="explain">出生点附近有 1 个货运箱，7 座可进入的建筑里各有 1 个物资箱。打开战区地图选择建筑即可导航。紫色菱形标记密封研究箱。带上至少一件物资，抵达<span class="good">绿色 A 或 B 撤离区</span>后，留在圈内 4 秒即可带回背包。倒地或超时会丢失普通背包中的物资，保险舱内的物资仍会入库。</p>' +
         (touch
           ? '<p>左侧摇杆移动，推到底冲刺，滑动右侧转向。长按搜索或脉冲按钮，轻点瞄准切换视野。</p>'
           : '<div class="hotkeys">' +
@@ -44,10 +45,7 @@ export function panel(name, data, game, touch) {
         '<p class="explain">巡逻兵和无人机会呼叫附近的支援。开箱后物资会逐件揭示，双击快速转移，拖动或点选后放入目标格。整理时战区照常运行，受击会中断搜索。扫描可短暂标记物资、巡逻兵和无人机。</p>'
       )
     case 'map':
-      return (
-        head('战区地图') +
-        '<canvas id="area"></canvas><div class="legend"><span>▲ 你的位置</span><span class="warm">◆ 物资箱</span><span style="color:#edb5ff">◆ 密封研究箱</span><span class="good">◉ 撤离区</span></div>'
-      )
+      return head('战区地图') + mapPanel(game)
     case 'settings':
       return (
         head('设置') +
@@ -235,4 +233,28 @@ export function panel(name, data, game, touch) {
         '</div>'
       )
   }
+}
+
+export function mapPanel(game) {
+  const origin = game?.p ?? start
+  return `<div class="mapBody">
+   <div class="plot"><canvas id="area" aria-label="极昼前哨战区平面图"></canvas>
+    <div class="legend"><span>▲ 你的位置</span><span class="warm">◆ 物资箱</span><span style="color:#edb5ff">◆ 研究箱</span><span class="good">◉ 撤离区</span></div>
+   </div>
+   <div class="places">
+    <div class="mapTitle">建筑导航 <b>${width} × ${depth} m</b></div>
+    <div class="destinations">
+    ${cabins
+      .map(
+        (
+          v
+        ) => `<button data-dest="${v.code}" aria-pressed="false" style="--accent:#${v.light.toString(16).padStart(6, '0')}">
+       <strong>${v.code}</strong><span>${v.title}<small>${v.w} × ${v.d} m　·　${v.rooms.length} 个厅室</small></span>
+       <b>${Math.ceil(dist(origin, destination(v, origin, game?.boxes)))} m</b>
+      </button>`
+      )
+      .join('')}
+    </div>
+    <div class="navHelp" id="navHelp"></div>
+   </div></div>`
 }

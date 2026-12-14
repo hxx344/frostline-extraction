@@ -1,6 +1,25 @@
 import * as T from 'three'
 import { Forge } from './forge.js'
-import { obstacles, buildings, cabins, exits, navy, white, orange, yellow, radius } from './zone.js'
+import {
+  obstacles,
+  buildings,
+  cabins,
+  exits,
+  navy,
+  white,
+  orange,
+  yellow,
+  radius,
+  bounds,
+  width,
+  depth,
+  centre,
+  stacks,
+  roads,
+  venueAt,
+  gantries,
+} from './zone.js'
+import { buildVenue } from './interior.js'
 export const iron = 0x263343,
   dark = 0x131d26,
   silver = 0x82949e,
@@ -32,7 +51,7 @@ function snowbanks(f) {
   }
   for (const b of obstacles) {
     const { x, z, w, d, h, kind } = b
-    if (kind === 'rail' || kind === 'wall') continue
+    if (!['lab', 'cargo', 'crate'].includes(kind)) continue
     for (const k of [-1, 1]) {
       const n = Math.floor((w + d) / 4) + 1
       for (let j = 0; j < n; j++) {
@@ -53,31 +72,19 @@ function snowbanks(f) {
       }
     }
   }
-  for (let i = 0; i < 150; i++) {
-    const x = (rnd() - 0.5) * 84,
-      z = (rnd() - 0.5) * 98
+  for (let i = 0; i < 680; i++) {
+    const x = bounds.west + rnd() * width,
+      z = bounds.north + rnd() * depth
+    if (venueAt({ x, z })) continue
     pile(x, 0, z, rnd() * 1.76 + 0.34, 0.03 + rnd() * 0.05, rnd() * 0.3 + 0.19)
   }
 }
-function facade(f, b, hall = false) {
+function facade(f, b) {
   const { x, z, w, d, h, code, color } = b
   const top = h + 0.38
-  if (!hall) {
-    f.box(x, h / 2, z, w, h, d, 0x9faeb4, 'paint')
-    f.box(x, 0.53, z, w + 0.2, 1.06, d + 0.2, iron, 'paint')
-    f.box(x, h - 0.42, z, w + 0.3, 0.68, d + 0.3, color, 'paint')
-  } else {
-    f.box(x, h - 0.11, z, w - 0.3, 0.3, d, iron, 'paint')
-    f.box(x, 0.016, z, w - 0.4, 0.052, d - 0.3, 0x8e989b, 'paint')
-    for (const s of [-1, 1]) {
-      f.box(x + s * 2.3, 0.046, z, 0.11, 0.008, d, yellow)
-      f.box(x, 5.4, z + s * 2.9, 5, 0.09, 0.24, cyan, 'lit')
-      f.box(x + s * (w * 0.5 - 0.85), 2, z, 0.24, 0.48, d - 0.2, orange)
-      for (let j = 0; j < 6; j++)
-        f.box(x + s * (w * 0.5 - 1), 3.4, z - d / 2 + j * 2.6 + 2, 0.16, 0.24, 0.78, amber, 'lit')
-    }
-    f.shade(x, z, w * 1.75, d * 1.64, 0.048)
-  }
+  f.box(x, h / 2, z, w, h, d, 0x9faeb4, 'paint')
+  f.box(x, 0.53, z, w + 0.2, 1.06, d + 0.2, iron, 'paint')
+  f.box(x, h - 0.42, z, w + 0.3, 0.68, d + 0.3, color, 'paint')
   f.box(x, h + 0.08, z, w + 0.64, 0.32, d + 0.7, iron)
   f.box(x, h + 0.27, z, w + 0.74, 0.18, d + 0.8, snow, 'rubber')
   f.shade(x, z, w + 7, d + 7)
@@ -87,7 +94,6 @@ function facade(f, b, hall = false) {
       c = Math.cos(yaw)
     const len = side % 2 ? d : w,
       edge = (side % 2 ? w : d) / 2
-    const open = hall && side % 2 === 0
     const inset = (u, v) => [x + u * c + (edge + v) * s, z - u * s + (edge + v) * c]
     function panel(u, y, v, width, height, depth, tint, mat = 'steel', ang = 0) {
       const [xx, zz] = inset(u, v)
@@ -100,7 +106,6 @@ function facade(f, b, hall = false) {
     const n = Math.round(len / 3.45)
     for (let i = 0; i < n; i++) {
       const u = ((i + 0.5) * len) / n - len * 0.5
-      if (open && Math.abs(u) < 2.95) continue
       panel(u, h * 0.43 + 0.42, 0.02, len / n - 0.08, h * 0.78, 0.18, i === 0 ? color : 0xb1bbc1, 'paint')
       panel(u, h * 0.17, 0.12, len / n - 0.1, 0.31, 0.12, iron)
       panel(u, h - 0.91, 0.16, len / n - 0.12, 0.59, 0.22, 0x122331)
@@ -123,8 +128,7 @@ function facade(f, b, hall = false) {
           panel(u, h * 0.52 - 0.7 + 0.2 * m, 0.3, len / n - 0.68, 0.075, 0.24, silver, 'steel')
       }
     }
-    const tag = hall && open ? -len / 2 + 1.78 : -len / 2 + (len / n) * 0.5
-    if (open) panel(tag, h * 0.54, 0.18, 3.12, 3.04, 0.35, color, 'paint')
+    const tag = -len / 2 + (len / n) * 0.5
     sign(
       tag,
       h * 0.53,
@@ -135,34 +139,29 @@ function facade(f, b, hall = false) {
       'letters',
       code
     )
-    if (open || (!hall && side % 2 === 0 && len >= 12)) {
-      if (!open) {
-        panel(0, 1.94, 0.14, 4.35, 3.95, 0.12, iron, 'paint')
-        for (let j = 0; j < 14; j++) panel(0, 0.14 + j * 0.25, 0.24, 3.8, 0.23, 0.09, 0x4a5963, 'paint')
-      }
+    if (side % 2 === 0 && len >= 12) {
+      panel(0, 1.94, 0.14, 4.35, 3.95, 0.12, iron, 'paint')
+      for (let j = 0; j < 14; j++) panel(0, 0.14 + j * 0.25, 0.24, 3.8, 0.23, 0.09, 0x4a5963, 'paint')
       for (const k of [-1, 1]) {
         panel(k * 2.23, 2, 0.11, 0.34, 4, 0.58, iron)
         panel(k * 2.23, 1.04, 0.41, 0.26, 1.76, 0.08, orange)
-        panel(k * 2.23, 2.87, 0.41, 0.15, 0.83, 0.09, open ? cyan : amber, 'lit')
+        panel(k * 2.23, 2.87, 0.41, 0.15, 0.83, 0.09, amber, 'lit')
       }
       panel(0, 4.25, 0.18, 5.4, 0.72, 1.1, iron)
       panel(0, 4.39, 0.75, 5.2, 0.23, 0.025, white, 'bands')
       panel(0, 4, 0.75, 2.73, 0.081, 0.08, 0xffe1a1, 'lit')
       sign(0, 4, 0.81, 5, 1.1, 0xff9c42, 'glow')
-      if (open) panel(0, 5.04, 0, 4.28, 1.3, 0.77, color, 'paint')
     }
-    if (!open) {
-      // Tie plates and paired angled struts at the edges of each module
-      for (const k of [-1, 1]) {
-        const u = k * (len / 2 - 0.79)
-        panel(u, 1.47, 0.2, 0.69, 2.94, 0.49, dark, 'paint')
-        panel(u, 0.25, 0.47, 0.64, 0.23, 0.09, white, 'bands')
-        panel(u, h * 0.51, 0.42, 0.12, h * 0.62, 0.12, silver)
-        panel(u - k * 0.72, h - 2.25, 0.48, 0.26, 3.25, 0.27, iron, 'steel', -k * 0.52)
-        panel(u - k * 1.42, h - 0.925, 0.51, 0.89, 0.24, 0.36, iron)
-        panel(u, h * 0.48, 0.49, 0.13, 1.32, 0.095, amber, 'lit')
-        sign(u, h * 0.48, 0.59, 0.86, 2.6, 0xff7c36, 'glow')
-      }
+    // Tie plates and paired angled struts at the edges of each module
+    for (const k of [-1, 1]) {
+      const u = k * (len / 2 - 0.79)
+      panel(u, 1.47, 0.2, 0.69, 2.94, 0.49, dark, 'paint')
+      panel(u, 0.25, 0.47, 0.64, 0.23, 0.09, white, 'bands')
+      panel(u, h * 0.51, 0.42, 0.12, h * 0.62, 0.12, silver)
+      panel(u - k * 0.72, h - 2.25, 0.48, 0.26, 3.25, 0.27, iron, 'steel', -k * 0.52)
+      panel(u - k * 1.42, h - 0.925, 0.51, 0.89, 0.24, 0.36, iron)
+      panel(u, h * 0.48, 0.49, 0.13, 1.32, 0.095, amber, 'lit')
+      sign(u, h * 0.48, 0.59, 0.86, 2.6, 0xff7c36, 'glow')
     }
     panel(0, top + 0.81, 0, len, 0.072, 0.065, silver)
     for (let i = 0; i <= n; i++) panel((i * len) / n - len / 2, top + 0.4, 0, 0.064, 0.8, 0.064, iron)
@@ -321,47 +320,87 @@ function pad(f, e) {
   f.tube(x, 0.08, z, 0.4, 0.4, 0.02, mint, 'lit')
 }
 export function outpost(m) {
-  const f = new Forge(m)
-  snowbanks(f)
-  f.plane(0, 0, 0, 96, 111, 0xd6e9f3, 'ground', down)
-  for (const b of buildings) facade(f, b)
-  for (const b of cabins) facade(f, b, true)
-  for (const b of obstacles) {
-    if (b.kind === 'cargo') cargo(f, b)
-    if (b.kind === 'crate') crate(f, b)
-    if (b.kind === 'rail') rail(f, b)
-    if (b.kind === 'wall') f.box(b.x, b.h / 2, b.z, b.w, b.h, b.d, b.color, 'paint')
+  const f = new Forge(m),
+    group = new T.Group()
+  function flush() {
+    group.add(f.finish())
   }
+  f.plane(centre.x, 0, centre.z, width + 12, depth + 12, 0xd6e9f3, 'ground', down)
+  snowbanks(f)
+  flush()
+  for (const side of [-1, 1]) {
+    for (const b of buildings) if ((b.x < 0 ? -1 : 1) === side) facade(f, b)
+    for (const b of obstacles) {
+      if ((b.x < 0 ? -1 : 1) !== side) continue
+      if (b.kind === 'cargo') cargo(f, b)
+      if (b.kind === 'crate') crate(f, b)
+      if (b.kind === 'rail') rail(f, b)
+    }
+    flush()
+  }
+  for (const site of cabins) group.add(buildVenue(m, site))
   for (const e of exits) pad(f, e)
-  frame(f, 0, -19, 20, 7.4)
-  frame(f, 24, -2, 17, 8)
+  for (const [x, z, w, h] of gantries) frame(f, x, z, w, h)
   for (let i = 0; i < 3; i++) {
     cable(f, [-10, 10.8, 27 + i * 0.6], [15, 12.4, 22 + i], 2.3 + i * 0.39)
     cable(f, [-37, 12, -17 + i], [-15, 9, 8 + i], 2.4)
     cable(f, [15, 7.7, 6 + i], [35, 11, 37 + i], 3 + i * 0.4)
   }
-  for (const [x, z, h] of [
-    [-25, -62, 29],
-    [45, -65, 27],
-    [55, -58, 22],
-    [-61, 12, 32],
-    [61, 30, 24],
-    [-53, 61, 21],
-    [16, 65, 30],
-    [23, 65, 23],
-  ])
-    tower(f, x, z, h)
-  // The perimeter is open above the parapet, revealing the ice shelf.
+  for (const [x, z, h] of stacks) tower(f, x, z, h)
   for (let i = 0; i < 4; i++) {
-    const h = i % 2 ? 50 : 42
+    const h = i % 2 ? depth / 2 : width / 2
     const side = i < 2 ? 1 : -1
-    const X = (u) => (i % 2 ? 42.34 * side : u),
-      Z = (u) => (i % 2 ? u : 50.34 * side)
+    const X = (u) => centre.x + (i % 2 ? (width / 2 + 0.34) * side : u),
+      Z = (u) => centre.z + (i % 2 ? u : (depth / 2 + 0.34) * side)
     f.box(X(0), 0.48, Z(0), i % 2 ? 0.68 : 2 * h, 1, i % 2 ? 2 * h : 0.68, navy, 'paint')
     f.bar([X(-h), 1.37, Z(-h)], [X(h), 1.37, Z(h)], 0.067, orange)
     for (let j = -h; j <= h; j += 4) {
       f.box(X(j), 0.73, Z(j), 0.29, 1.54, 0.29, iron)
       if ((j + h) % 16 === 0) f.box(X(j), 1.54, Z(j), 0.26, 0.12, 0.26, amber, 'lit')
+    }
+  }
+  // Snow-dusted roads and overhead utilities tie the separate yards together.
+  for (const [x, z, w, d] of roads) {
+    const across = w > d
+    const len = Math.max(w, d)
+    f.plane(x, across ? 0.006 : 0.004, z, w, d, 0x869dad, 'paint', down)
+    for (const side of [-1, 1]) {
+      const shift = (Math.min(w, d) / 2 - 0.41) * side
+      f.plane(
+        x + (across ? 0 : shift),
+        0.009,
+        z + (across ? shift : 0),
+        across ? len : 0.115,
+        across ? 0.115 : len,
+        0xffbe52,
+        'rubber',
+        down
+      )
+    }
+    for (let j = -len / 2 + 2; j < len / 2; j += 6) {
+      f.plane(
+        x + (across ? j : 0),
+        0.011,
+        z + (across ? 0 : j),
+        across ? 3 : 0.12,
+        across ? 0.12 : 3,
+        0xc9d4d6,
+        'rubber',
+        down
+      )
+    }
+  }
+  for (const side of [-1, 1]) {
+    for (const x of [side * 40.5, side * 51.5]) {
+      for (const [z, end] of [
+        [32, -55],
+        [-55, -89],
+        [-89, -127],
+        [-127, -203],
+      ]) {
+        cable(f, [x, 9.1, z], [x, 9.1, end], 3)
+        cable(f, [x, 8.5, z], [x, 8.5, end], 3.5)
+      }
     }
   }
   // Service road inlaid markings and grilles
@@ -381,5 +420,6 @@ export function outpost(m) {
     for (const i of [-1, 1])
       f.box(i * 0.49, 0.019, z, 0.186, 0.009, 1.37, 0xf5e2ad, 'steel', [0, -i * 0.83, 0])
   }
-  return f.finish()
+  flush()
+  return group
 }

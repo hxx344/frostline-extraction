@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Raid } from '../src/raid.js'
 import { tickSoldier } from '../src/patrol.js'
-import { sight, dist, rollSites } from '../src/zone.js'
+import { sight, dist, exits, rollSites } from '../src/zone.js'
 function setup() {
   const r = new Raid([0, 0, 0])
   const guard = r.bots.find((b) => b.kind === 'soldier')
@@ -16,14 +16,17 @@ test('All seven infantry patrols complete a loop on foot without clipping scener
       undefined,
       rollSites(() => sample)
     )
+    // Keep the player out of view so combat cannot interrupt a circuit.
+    Object.assign(r.p, { x: exits[1].x, z: exits[1].z })
     const guards = r.bots.filter((b) => b.kind === 'soldier')
     assert.equal(guards.length, 7)
     assert.equal(r.bots.length - guards.length, 9)
     for (const b of guards) {
       const stops = new Set()
-      for (let i = 0; i < 2300; i++) {
+      for (let i = 0; i < 4000 && stops.size < b.route.length; i++) {
+        const target = b.waypoint
         tickSoldier(r, b, 0.025)
-        stops.add(b.waypoint)
+        if (b.waypoint !== target) stops.add(target)
         assert.ok(r.nav.walkable(b.x, b.z))
       }
       assert.equal(stops.size, b.route.length, 'Incomplete circuit ' + b.i)
