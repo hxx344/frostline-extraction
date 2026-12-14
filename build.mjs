@@ -41,7 +41,7 @@ for (const [, path, range] of raw.matchAll(/src: url\(\.\/(.*?\.woff2)\)[^;]+;\s
     (await asFont('noto-sans-sc/' + path)) +
     '}'
 }
-css += await read('src/style.css')
+css += (await read('src/style.css')) + '\n' + (await read('src/inventory.css'))
 const licenses = await Promise.all(
   ['three', '@fontsource/noto-sans-sc', '@fontsource/rajdhani'].map((name) =>
     read('node_modules/' + name + '/LICENSE')

@@ -1,10 +1,11 @@
 import { caches, clamp, clear, dist, exits, patrols, radius, sight, start, wallDistance } from './zone.js'
-import { items, reward } from './economy.js'
+import { Grid, makeCache, investigate, transfer } from './inventory.js'
+import { guards, tickSoldier } from './patrol.js'
 
 export const duration = 720,
   chargeTime = 1.45,
   extractTime = 4,
-  searchTime = 0.8,
+  searchTime = 0.7,
   maxCharge = 30
 const tau = Math.PI * 2
 const vec = (a, b) => ({ x: b.x - a.x, y: b.y - a.y, z: b.z - a.z })
@@ -25,13 +26,18 @@ export class Raid {
     this.hp = 100
     this.armor = this.maxArmor = 40 + 20 * mods[1]
     this.power = 34 + 5 * mods[2]
-    this.capacity = 6 + mods[0] * 2
-    this.bag = []
+    this.pack = new Grid(5, 4 + mods[0])
+    this.secure = new Grid(2, 1)
+    this.capacity = this.pack.w * this.pack.h
+    this.soldierKills = 0
+    this.browsing = false
+    this.container = null
     this.stamina = 100
     this.meds = 3
     this.charge = maxCharge
-    this.boxes = caches.map(([x, z, tier]) => ({ x, z, y: 0.64, id: reward(tier), tier, open: false }))
+    this.boxes = caches.map(([x, z, tier]) => makeCache(x, z, tier))
     this.bots = patrols.map((route, i) => ({
+      kind: 'drone',
       x: route[0][0],
       z: route[0][1],
       y: 1.9,
@@ -45,6 +51,7 @@ export class Raid {
       seen: 0,
       flash: 0,
     }))
+    this.bots.push(...guards())
     this.shots = []
     this.recharge =
       this.lag =
@@ -61,6 +68,64 @@ export class Raid {
       this.focus =
         0
   }
+  get bag() {
+    return this.pack.ids.concat(this.secure.ids)
+  }
+  get unlockTime() {
+    return this.nearby?.started ? 0.17 : searchTime
+  }
+  browse(box = null) {
+    if (this.done || this.browsing) return
+    if (box && (box !== this.nearby || box.open || dist(this.p, box) >= 2.95 || !sight(this.p, box))) return
+    if (!box) {
+      box = this.boxes.find((b) => b.kind === 'ground' && dist(b, this.p) < 0.8 && sight(this.p, b))
+      if (!box) {
+        box = makeCache(this.p.x, this.p.z, 0, 'ground', [])
+        box.base = this.p.lift > 0 && this.p.vy === 0 ? this.p.lift : 0
+        box.y += box.base
+      }
+    }
+    box.started = true
+    this.search = 0
+    this.container = box
+    this.browsing = true
+    this.emit('browse', box)
+  }
+  closeBag() {
+    const b = this.container
+    if (b?.kind === 'ground' && !b.open && !this.boxes.includes(b)) this.boxes.push(b)
+    this.browsing = false
+    this.container = null
+    this.search = 0
+  }
+  drop(grid, piece) {
+    if (!this.browsing || ![this.pack, this.secure].includes(grid)) return false
+    const { x, z } = this.p
+    if (this.container.kind === 'ground') return transfer(grid, piece, this.container.grid)
+    let pile = this.boxes.find(
+      (b) => b.kind === 'ground' && dist(b, this.p) < 0.8 && sight(this.p, b) && b.grid.find(piece.w, piece.h)
+    )
+    if (!pile) pile = makeCache(x, z, 0, 'ground', [])
+    if (!transfer(grid, piece, pile.grid)) return false
+    if (!this.boxes.includes(pile)) this.boxes.push(pile)
+    return true
+  }
+  use(grid, piece) {
+    if (
+      !this.browsing ||
+      ![this.pack, this.secure, this.container?.grid].includes(grid) ||
+      !piece?.known ||
+      !grid?.list.includes(piece)
+    )
+      return false
+    if (piece.id === 9 && this.hp < 100) this.hp = Math.min(100, this.hp + 40)
+    else if (piece.id === 10 && this.armor < this.maxArmor)
+      this.armor = Math.min(this.maxArmor, this.armor + 30)
+    else return false
+    grid.remove(piece)
+    this.emit('ready')
+    return true
+  }
   get dir() {
     const { yaw, pitch } = this.p,
       c = Math.cos(pitch)
@@ -71,7 +136,7 @@ export class Raid {
     this.p.pitch = clamp(this.p.pitch - dy, -1.42, 1.42)
   }
   action(code) {
-    if (this.done) return
+    if (this.done || this.browsing) return
     switch (code) {
       case 'KeyR':
         if (!this.recharge && this.charge < maxCharge && !this.heal) {
@@ -105,7 +170,7 @@ export class Raid {
     }
   }
   fire() {
-    if (this.lag > 0 || this.recharge || this.heal || this.done) return
+    if (this.lag > 0 || this.recharge || this.heal || this.done || this.browsing) return
     if (!this.charge) {
       this.action('KeyR')
       return
@@ -119,11 +184,18 @@ export class Raid {
     if (dir.y < 0) distance = Math.min(distance, -p.y / dir.y)
     for (const b of this.bots) {
       if (b.hp <= 0) continue
-      const d = vec(p, b),
+      // The ground unit has an upright silhouette and the hovering unit has a wide one.
+      const human = b.kind === 'soldier'
+      const d = vec(p, human ? { x: b.x, y: 0.99, z: b.z } : b),
         t = d.x * dir.x + d.y * dir.y + d.z * dir.z
       if (t <= 0 || t >= distance) continue
       const q = advance(p, dir, t)
-      if (((q.x - b.x) ** 2 + (q.z - b.z) ** 2) / 0.69 ** 2 + ((q.y - b.y) / 0.51) ** 2 <= 1) {
+      const radial = (q.x - b.x) ** 2 + (q.z - b.z) ** 2
+      if (
+        human
+          ? q.y >= 0 && q.y < 1.94 && radial < (q.y > 1.62 ? 0.235 : 0.365) ** 2
+          : radial / 0.69 ** 2 + ((q.y - b.y) / 0.51) ** 2 <= 1
+      ) {
         distance = t
         target = b
       }
@@ -138,8 +210,9 @@ export class Raid {
       if (target.hp <= 0) {
         this.hit = 0.32
         this.kills++
+        if (target.kind === 'soldier') this.soldierKills++
         this.emit('down', target)
-        this.boxes.push({ x: target.x, z: target.z, y: 0.37, id: 7, tier: 1, open: false, drop: true })
+        this.boxes.push(makeCache(target.x, target.z, 1, target.kind))
       } else this.emit('hit', end)
     }
     this.p.pitch = clamp(this.p.pitch + (this.focus > 0.5 ? 0.001 : 0.002), -1.42, 1.42)
@@ -152,9 +225,14 @@ export class Raid {
     this.hurtDir = Math.atan2(from.x - this.p.x, this.p.z - from.z)
     this.emit('hurt')
     if (!this.hp) this.finish(false, '生命信号中断')
+    else if (this.browsing) {
+      this.closeBag()
+      this.emit('interrupt')
+    }
   }
   finish(win, reason) {
     if (this.done) return
+    this.closeBag()
     this.emit('finish', { win, reason })
     this.done = true
   }
@@ -183,6 +261,7 @@ export class Raid {
         this.emit('ready')
       }
     }
+    if (this.browsing) key = { KeyC: this.crouch }
     const forward = Number(!!key.KeyW) - Number(!!key.KeyS) + (key.forward || 0)
     const side = Number(!!key.KeyD) - Number(!!key.KeyA) + (key.side || 0)
     this.crouch = key.KeyC || key.ControlLeft
@@ -237,27 +316,35 @@ export class Raid {
     if (key.fire) this.fire()
     this.patrol(dt)
     if (this.done) return
-    let closest = 2.95,
-      nearby = null
-    for (const b of this.boxes) {
-      const d = dist(b, p)
-      if (!b.open && d < closest && sight(p, b)) {
-        nearby = b
-        closest = d
+    if (this.browsing) {
+      if (
+        this.container &&
+        this.container.kind !== 'ground' &&
+        (dist(p, this.container) >= 2.95 || !sight(p, this.container))
+      ) {
+        this.closeBag()
+        this.emit('interrupt', '已远离物资')
+      } else {
+        const found = investigate(this.container, dt)
+        if (found) this.emit('reveal', found)
       }
+    } else {
+      let closest = 2.95,
+        nearby = null
+      for (const b of this.boxes) {
+        const d = dist(b, p)
+        if (!b.open && d < closest && sight(p, b)) {
+          nearby = b
+          closest = d
+        }
+      }
+      if (nearby !== this.nearby) this.search = 0
+      this.nearby = nearby
+      if (key.KeyF && nearby && !this.heal && !key.fire) {
+        this.search += dt
+        if (this.search >= this.unlockTime) this.browse(nearby)
+      } else this.search = 0
     }
-    if (nearby !== this.nearby) this.search = 0
-    this.nearby = nearby
-    if (key.KeyF && nearby && !this.heal && !key.fire && this.bag.length < this.capacity) {
-      this.search += dt
-      if (this.search >= searchTime) {
-        this.search = 0
-        nearby.open = true
-        this.bag.push(nearby.id)
-        this.emit('loot', items[nearby.id])
-        this.nearby = null
-      }
-    } else this.search = 0
     this.exit = exits.find((e) => dist(e, p) < radius)
     if (this.exit && this.bag.length) {
       if (!this.extract) this.emit('evac')
@@ -268,16 +355,34 @@ export class Raid {
       this.extract = 0
     }
   }
+  launch(b, damage, speed) {
+    const dir = vec(b, this.p)
+    const scale = speed / Math.max(0.1, Math.hypot(dir.x, dir.y, dir.z))
+    this.shots.push({
+      x: b.x,
+      y: b.y,
+      z: b.z,
+      dir: { x: dir.x * scale, y: dir.y * scale, z: dir.z * scale },
+      life: 2.3,
+      from: b,
+      damage,
+    })
+    this.emit('danger', b)
+  }
   patrol(dt) {
     const p = this.p
     for (const b of this.bots) {
       if (b.hp <= 0) continue
+      if (b.kind === 'soldier') {
+        tickSoldier(this, b, dt)
+        continue
+      }
       const d = dist(b, p)
       b.y = 1.82 + Math.sin(this.elapsed * 2 + b.i * 4) * 0.24
       b.flash = Math.max(0, b.flash - dt)
       b.seen = Math.max(0, b.seen - dt)
       const visible = d < 27 && sight(b, p)
-      if (visible && (d < (this.crouch ? 10 : 16) || this.kick > 0)) b.seen = 5
+      if (visible && (d < (this.crouch ? 10 : b.i === 0 ? 12 : 16) || this.kick > 0)) b.seen = 5
       const engage = b.seen > 0 && visible
       const [x, z] = b.route[b.waypoint]
       let tx = x - b.x,
@@ -288,17 +393,7 @@ export class Raid {
         b.next -= dt
         if (b.next <= 0) {
           b.next = 1.7 + 0.3 * Math.sin(b.i + this.elapsed)
-          const dir = vec(b, p)
-          const s = 15 / Math.max(0.1, Math.hypot(dir.x, dir.y, dir.z))
-          this.shots.push({
-            x: b.x,
-            y: b.y,
-            z: b.z,
-            dir: { x: dir.x * s, y: dir.y * s, z: dir.z * s },
-            life: 2.3,
-            from: b,
-          })
-          this.emit('danger', b)
+          this.launch(b, 15, 15)
         }
       } else b.next = 1.35
       const len = Math.hypot(tx, tz) || 1
@@ -318,7 +413,7 @@ export class Raid {
       if (s.life < 0 || !sight(s, next)) return false
       Object.assign(s, next)
       if (dist(s, p) < 0.57 && s.y >= p.lift && s.y <= p.y + 0.26) {
-        this.take(15, s.from)
+        this.take(s.damage, s.from)
         return false
       }
       return true

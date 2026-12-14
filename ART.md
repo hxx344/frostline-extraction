@@ -1,6 +1,6 @@
 # 霜线行动 · 美术来源
 
-下列四份原创图像由 Codex 内置 imagegen 生成，文件随源码保留。大厅为静态主视觉，游戏内使用全景远景和两张材质贴图，场景物体由 Three.js 实时绘制。
+下列原创图像由 Codex 内置 imagegen 生成，文件随源码保留。大厅为静态主视觉，游戏内使用全景远景和两张材质贴图，场景物体由 Three.js 实时绘制。
 
 ## art/lobby.png
 
@@ -24,3 +24,31 @@ Asset type: square 2048x2048 photoreal physically based game tileable sci-fi ind
 
 Use case: photorealistic-natural
 Asset type: seamless tileable photoreal video game ground texture. Square 1536x1536. Orthographic perfectly overhead view straight down on a 6m x 6m section of dirty frozen industrial blacktop road heavily covered in PATCHY hard packed pale white snow and frosted scratched ice. Mixed scale weathered naturalistic close-up. Ragged streaks of gritty charcoal asphalt and rough cracked concrete visible through the snow, slush, windblown patterns, densely packed snow in streaks, gritty rock salt and flecks of black aggregate, overlapping worn faint tread tracks in the slush, with 55% areas of white dirty snow. Cool grey-white with darker contrasting grey. Completely flat surface, soft flat uniform overcast lighting. Full frame tiling PBR diffuse material scan with extremely detailed micro-texture, continuous on all four edges. No objects, no stripes, no manhole covers, no shadows, no puddles of water, no horizon, no perspective, no text.
+
+## 物资图集
+
+物资图集由内置 imagegen 生成，使用透明背景。背包、仓库、图鉴和结算页共用三份原图。
+
+### art/loot.png
+
+Use case: stylized-concept. A professional GAME SPRITE SHEET of exactly TWELVE original highly realistic game inventory objects as photorealistic 3D hard-surface miniatures for an arctic industrial sci-fi game. Landscape aspect ratio 4:3. Transparent background. Strict evenly spaced regular orthographic 4 COLUMN by 3 ROW layout, exact square cells, invisible grid. Fill all 12 cells with ONE object each. Center every object within its own equal square with ample 12% empty padding on all sides. Each object floats without a floor. No item may overlap another cell. Every object about equal size. Uniform studio lighting, 3/4 view looking slightly down from front. Sharp intricate silhouettes and realistic material texture, white rim lighting, dark edges and crisp contrast to still read at thumbnail size. Weathered charcoal graphite, silver, orange labels and tiny luminous details, winter military-grade industrial technology, highly collectible mechanical treasure.
+First row from left: 1 a strapped stack of weathered silver titanium plates; 2 a compact cylindrical luminous orange lithium battery with black end caps; 3 a spool of fiber optics with luminous sky blue cable; 4 a heavy silver electric servomotor with bronze gear.
+Middle row: 5 a long capsule with an icy blue superconducting glass tube; 6 a purple printed square processor microchip with gold contacts; 7 a bright amber raw energy crystal on a tiny pedestal; 8 a round drone AI core with a bright turquoise eye.
+Last row: 9 a small metal personnel ID tag on an abbreviated chain; 10 a compact white and red first-aid pouch with white cross; 11 a compact rounded teal glowing personal shield cell; 12 an intricate rare golden navigation gyroscope in nested brass rings, center warm orange orb.
+Transparent everywhere apart from the objects themselves, 4 columns x 3 rows, uniform spacing. No dividers, no square frames, no boxes around, no typography, no labels, no ground, no cast shadows, no watermark.
+
+### art/loot-1.png
+
+Use case: stylized-concept. Make a 5:3 landscape 3D inventory icon atlas, TRANSPARENT BACKGROUND, exactly 15 isolated fully visible distinct original realistic collectible objects. Exactly FIVE columns x THREE rows. Very strict regular square invisible grid, each of the 15 grid cells contains ONE object centered at its center, all same visual size, 10% transparent padding in each cell on all sides. Equal spacing, 5 across, 3 down.
+AAA photoreal 3D game inventory sprites, crisply lit detailed hard-surface industrial sci-fi from a high tech arctic research outpost. Sharp three-quarter perspective, seen slightly from above. Exquisite tactile materials and specular highlights, studio rim lighting, legible at small scale. No environmental backgrounds, no separations, no borders, no text, no labels, no cast shadow. All as cutouts with real alpha channel. Follow these exact object positions in reading order, left to right:
+ROW 1: (1) a silver roll of wide duct tape with loose curled end, (2) circular industrial steel ball bearing with exposed bearing balls, (3) white cylindrical ceramic fuse with copper end caps, (4) blue antifreeze fluid in a small squat steel jerrycan with black cap, (5) polished copper wire tightly wound on black bobbin.
+ROW 2: (1) rugged orange handheld repair tablet with black and blue screen, (2) round analog pressure gauge with a connecting pipe and red needle, (3) sturdy industrial yellow magnetic padlock, (4) black and yellow portable power station with carry handle, (5) ribbed white cylindrical air filter cartridge on a blue housing.
+ROW 3: (1) a bright iridescent blue optical glass lens in a silver circular mount, (2) a black industrial rectangular hard disk with a silver disc and a tiny illuminated orange LED, (3) orange sonar transducer with black cable wound around it, (4) a spherical blue and white aerospace attitude indicator in a metal box, (5) a small silver anemometer wind meter with three spinning cups on a short tripod.
+
+### art/loot-2.png
+
+Use case: stylized-concept. Make a 5:3 landscape 3D inventory icon atlas, TRANSPARENT BACKGROUND, exactly 15 isolated fully visible distinct original realistic collectible objects. Exactly FIVE columns x THREE rows. Very strict regular square invisible grid, each of the 15 grid cells contains ONE object centered at its center, all same visual size, 10% transparent padding in each cell on all sides. Equal spacing, 5 across, 3 down.
+AAA photoreal 3D game inventory sprites, crisply lit detailed hard-surface industrial sci-fi from a high tech arctic research outpost. Sharp three-quarter perspective, seen slightly from above. Exquisite tactile materials and specular highlights, studio rim lighting, legible at small scale. No environmental backgrounds, no separations, no borders, no text, no labels, no cast shadow. All as cutouts with real alpha channel. Follow these exact object positions in reading order, left to right:
+ROW 1: (1) Small dark metal holographic projector with a floating cyan glowing wireframe cube, (2) faceted sapphire-blue crystal fitted into an electronic chip with gold pins, (3) a sapphire-blue translucent ice sample in a silver-tipped glass jar, (4) glowing violet plasma ring in a graphite segmented metal housing, (5) purple crystal quantum memory cube in a black circuit board frame.
+ROW 2: (1) a luxury platinum wristwatch with dark blue dial, (2) a single shiny rectangular gold bullion ingot with chamfered edges, (3) an elaborate futuristic gold electronic key with luminous orange gemstone head, (4) small vibrant blue green Earth on a tilted golden miniature globe stand, (5) rugged aviation orange black-box recorder with silver straps.
+ROW 3: (1) tall triangular luminous rainbow aurora prism, (2) incandescent miniature white-blue fusion reactor orb with a scratched steel mechanical shell, (3) sharp glowing ruby red mineral cluster on a black rock, (4) elaborate gold five-pointed medal of honor with royal red silk ribbon, (5) exquisite delicate snow lotus collectible sculpture made of reflective silver mechanical petals, glowing pale blue heart and a golden base.

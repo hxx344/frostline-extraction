@@ -61,7 +61,7 @@ export class Sound {
     src.start(t)
     src.stop(t + time + 0.01)
   }
-  play(event) {
+  play(event, grade = 0) {
     const w = this.wave.bind(this)
     switch (event) {
       case 'pulse':
@@ -69,6 +69,26 @@ export class Sound {
         w(165, 44, 0.29, 0.72)
         w(5600, 400, 0.15, 0.52, 'noise')
         break
+      case 'footfall':
+        w(490, 170, 0.21, 0.175, 'noise')
+        w(86, 53, 0.2, 0.14)
+        break
+      case 'alert':
+        w(340, 670, 0.15, 0.19, 'triangle')
+        w(630, 945, 0.18, 0.19, 'triangle', 0.13)
+        break
+      case 'browse':
+        w(930, 400, 0.39, 0.29, 'noise')
+        w(428, 235, 0.27, 0.11)
+        break
+      case 'reveal': {
+        const note = [440, 494, 587, 659, 784, 880][grade]
+        w(note * 0.85, note, 0.17, 0.16)
+        w(note * 1.5, note * 1.5, 0.22, 0.12, 'sine', 0.075)
+        if (grade >= 3) w(note * 2, note * 2, 0.38, 0.1, 'sine', 0.16)
+        if (grade === 5) w(note * 1.25, note * 1.25, 0.54, 0.12, 'triangle', 0.28)
+        break
+      }
       case 'step':
         w(2200, 380, 0.15, 0.17, 'noise')
         w(108, 55, 0.115, 0.17)

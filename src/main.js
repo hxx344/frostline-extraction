@@ -1,3 +1,5 @@
+import { PackView } from './pack-ui.js'
+import { installArt } from './loot-view.js'
 import poster from '../art/lobby.png'
 import { insertIcons, icon } from './icons.js'
 import { initial, restore, sell, settle, upgrade } from './economy.js'
@@ -34,6 +36,8 @@ let state = 'home',
   lockWasActive = false
 let drag = false,
   requested = false
+installArt()
+const inventory = new PackView($('inventory'), close, message, sound, mobile)
 insertIcons(document)
 $('poster').style.backgroundImage = 'url("' + poster + '")'
 function message(s) {
@@ -69,6 +73,12 @@ function release() {
   lockWasActive = false
 }
 function show(name) {
+  if (name && state === 'inventory') {
+    raid.closeBag()
+    inventory.hide()
+    state = 'play'
+    hud.hidden = false
+  }
   if (name && state === 'play') {
     state = 'paused'
     sound.ambience(false)
@@ -84,13 +94,22 @@ function show(name) {
     dialog.innerHTML = ''
     return
   }
+  dialog.classList.toggle('book', name === 'catalog')
   dialog.classList.toggle('narrow', ['settings', 'pause', 'loading', 'error', 'quit'].includes(name))
   dialog.innerHTML = panel(name, data, raid, mobile)
   dialog.scrollTop = 0
   if (name === 'map') areaMap($('area'), state === 'paused' ? raid : null)
 }
 function mouseLock() {
-  if (mobile || document.pointerLockElement || requested || !world.requestPointerLock) return
+  if (
+    mobile ||
+    document.hidden ||
+    !document.hasFocus() ||
+    document.pointerLockElement ||
+    requested ||
+    !world.requestPointerLock
+  )
+    return
   requested = true
   try {
     world.requestPointerLock()?.catch(() => {
@@ -100,7 +119,18 @@ function mouseLock() {
     requested = false
   }
 }
-function close() {
+function close(lock = true) {
+  if (state === 'inventory') {
+    raid.closeBag()
+    inventory.hide()
+    hud.hidden = false
+    resume(lock)
+    return
+  }
+  if (page === 'catalog') {
+    show('vault')
+    return
+  }
   if (page === 'loading') return
   if (page === 'result' || page === 'error') {
     home()
@@ -111,16 +141,17 @@ function close() {
     return
   }
   if (state === 'paused') {
-    resume()
+    resume(lock)
     return
   }
   show('')
 }
-function resume() {
+function resume(lock = true) {
   state = 'play'
   show('')
   last = performance.now()
-  mouseLock()
+  if (lock) mouseLock()
+  else if (!mobile) hint('点击战区锁定视角，按 Esc 释放鼠标', 3)
   sound.ambience(true)
 }
 function home() {
@@ -134,7 +165,27 @@ function home() {
   refresh()
 }
 function event(kind, value) {
+  if (kind === 'browse') {
+    state = 'inventory'
+    release()
+    hud.hidden = true
+    touch.hidden = true
+    inventory.show(raid)
+    sound.play('browse')
+    return
+  }
+  if (kind === 'reveal') {
+    inventory.reveal(value)
+    return
+  }
+  if (kind === 'interrupt') {
+    close(false)
+    hint(value || '受到攻击，已退出整备', 2.3, '#ff9b65')
+    return
+  }
   if (kind === 'finish') {
+    inventory.hide()
+    hud.hidden = false
     settle(data, raid, value.win, value.reason)
     state = 'result'
     release()
@@ -148,8 +199,9 @@ function event(kind, value) {
     hint(value)
     return
   }
-  if (kind === 'loot') hint('已回收   ' + value[0] + '    +' + fmt(value[1]), 2.6, '#9affdf')
-  if (kind === 'down') hint('巡逻机已击毁   ·   可搜索残骸', 1.8)
+  if (kind === 'down')
+    hint(value.kind === 'soldier' ? '巡逻兵已击退   ·   可搜索背囊' : '巡逻机已击毁   ·   可搜索残骸', 1.8)
+  if (kind === 'alert' && state === 'inventory') message('巡逻兵正在接近，注意周围')
   if (kind === 'scan') hint('扫描完成   ·   信号持续 5 秒', 1.6, '#95f7ff')
   sound.play(kind)
   if (['pulse', 'hit', 'down'].includes(kind)) scene.effect(kind, value)
@@ -190,7 +242,8 @@ async function start() {
 }
 function render() {
   scene.draw(raid)
-  drawHUD(hud, raid, scene, info)
+  if (state === 'inventory') inventory.tick()
+  else drawHUD(hud, raid, scene, info)
 }
 async function toggleFullscreen() {
   try {
@@ -242,9 +295,8 @@ function action(name, i) {
         sound.play('ready')
       }
       break
-    case 'discard':
-      raid.bag.splice(i, 1)
-      show('bag')
+    case 'bag':
+      raid.browse()
       break
     default:
       show(name)
@@ -256,6 +308,13 @@ document.addEventListener('click', (e) => {
     b.blur()
     action(b.dataset.act, Number(b.dataset.index))
   } else if (e.target === veil && !['result', 'quit', 'pause'].includes(page)) close()
+})
+dialog.addEventListener('click', (e) => {
+  const filter = e.target.closest('[data-grade]')
+  if (!filter) return
+  for (const node of dialog.querySelectorAll('[data-grade]')) node.classList.toggle('chosen', node === filter)
+  for (const card of dialog.querySelectorAll('[data-rank]'))
+    card.hidden = filter.dataset.grade !== '-1' && filter.dataset.grade !== card.dataset.rank
 })
 dialog.addEventListener('input', (e) => {
   const k = e.target.dataset.setting
@@ -282,12 +341,11 @@ document.addEventListener('pointerlockerror', () => {
 document.addEventListener('pointerlockchange', () => {
   requested = false
   if (document.pointerLockElement === world) {
-    if (state !== 'play' && state !== 'loading') {
+    if (document.hidden || !document.hasFocus() || (state !== 'play' && state !== 'loading')) {
       release()
       return
     }
     lockWasActive = true
-    info = { mobile }
   } else {
     if (lockWasActive && state === 'play') show('pause')
     lockWasActive = false
@@ -295,6 +353,13 @@ document.addEventListener('pointerlockchange', () => {
 })
 document.addEventListener('keydown', (e) => {
   const k = e.code
+  if (state === 'inventory') {
+    if (['Tab', 'Space', 'Escape', 'KeyR', 'Delete', 'KeyF'].includes(k)) e.preventDefault()
+    if (e.repeat) return
+    if (k === 'Escape') close(false)
+    else inventory.handleKey(k)
+    return
+  }
   if (e.repeat) return
   if ((k === 'Tab' && raid) || ((k === 'Space' || k.startsWith('Arrow')) && state === 'play'))
     e.preventDefault()
@@ -302,13 +367,12 @@ document.addEventListener('keydown', (e) => {
   if (page) {
     if (
       k === 'Escape' ||
-      (k === 'Tab' && page === 'bag') ||
       (k === 'KeyM' && page === 'map') ||
       (k === 'KeyH' && page === 'help') ||
       (k === 'KeyP' && page === 'pause')
     ) {
       e.preventDefault()
-      close()
+      close(k !== 'Escape')
     }
     return
   }
@@ -327,7 +391,7 @@ document.addEventListener('keydown', (e) => {
     return
   }
   if (k === 'Tab') {
-    show('bag')
+    raid.browse()
     return
   }
   controls[k] = true
@@ -366,7 +430,7 @@ document.addEventListener('contextmenu', (e) => {
 })
 function blur() {
   resetInput()
-  if (state === 'play') show('pause')
+  if (state === 'play' || state === 'inventory') show('pause')
 }
 window.addEventListener('blur', blur)
 document.addEventListener('visibilitychange', () => {
@@ -458,15 +522,15 @@ function wind(t) {
 function loop(now) {
   requestAnimationFrame(loop)
   if (!lobby.hidden) wind(now)
-  if (state !== 'play') return
+  if (state !== 'play' && state !== 'inventory') return
   let dt = clamp((now - last) / 1000, 0, 0.25)
   last = now
-  while (dt > 0 && state === 'play') {
+  while (dt > 0 && (state === 'play' || state === 'inventory')) {
     const step = Math.min(0.016, dt)
     raid.tick(step, controls)
     dt -= step
   }
-  if (state === 'play') render()
+  if (state === 'play' || state === 'inventory') render()
 }
 refresh()
 resize()

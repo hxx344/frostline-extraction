@@ -1,6 +1,7 @@
 import { obstacles, exits, caches, dist, start, sight, clamp, radius } from './zone.js'
 import { sum } from './economy.js'
-import { searchTime, extractTime, chargeTime } from './raid.js'
+import { titleOf } from './inventory.js'
+import { extractTime, chargeTime } from './raid.js'
 
 const PI = Math.PI,
   deg = 180 / PI
@@ -99,7 +100,12 @@ function geo(c, game, scale, minimap = false) {
   }
   if (game)
     for (const b of game.bots)
-      if (b.hp > 0 && (game.ping || b.seen)) circle(c, b.x * s, b.z * s, minimap ? 3 : s * 0.92, red)
+      if (b.hp > 0 && (game.ping || b.seen || b.inquiry)) {
+        const radius = minimap ? 3 : s * 0.92
+        if (b.kind === 'soldier')
+          marker(c, b.x * s, b.z * s, radius * 1.64, amber, b.mode === 'combat' ? red : amber)
+        else circle(c, b.x * s, b.z * s, radius, red)
+      }
   c.save()
   c.translate(p.x * s, p.z * s)
   c.rotate(p.yaw)
@@ -246,19 +252,25 @@ export function drawHUD(el, game, scene, info) {
   for (const b of game.boxes) {
     const d = dist(b, p)
     if (b.open || d > (game.ping ? 37 : 10) || (!game.ping && !sight(p, b))) continue
-    const pos = scene.project(b.x, b.drop ? 0.91 : 1.28, b.z)
+    const pos = scene.project(b.x, b.drop ? (b.base || 0) + 0.91 : 1.28, b.z)
     if (pos && game.nearby !== b)
       tag(c, pos[0] * W, pos[1] * H, '', Math.ceil(d) + ' m', b.tier === 2 ? '#ec9aff' : '#ffd267', 14)
   }
   for (const b of game.bots) {
-    if (b.hp <= 0 || (!game.ping && (!b.seen || !sight(p, b)))) continue
+    if (b.hp <= 0 || (!game.ping && ((!b.seen && !b.inquiry && !b.alert) || !sight(p, b)))) continue
     const pos = scene.project(b.x, b.y + 0.79, b.z)
     if (!pos) continue
     const mx = pos[0] * W,
       my = pos[1] * H
     box(c, mx - 21, my, 42, 4, ink)
     box(c, mx - 21, my, (42 * b.hp) / b.max, 4, red)
-    if (game.ping) marker(c, mx, my - 14, 8, red, red)
+    if (b.kind === 'soldier') {
+      const label =
+        (b.elite ? '重装巡逻兵' : '巡逻兵') +
+        (b.mode === 'combat' ? '  !' : b.mode === 'investigate' || b.alert > 0 ? '  ?' : '')
+      box(c, mx - 43, my - 25, 86, 22, ink)
+      text(c, label, mx, my - 13, 13, b.mode === 'combat' ? danger : amber, 'center')
+    } else if (game.ping) marker(c, mx, my - 14, 8, red, red)
   }
   const space = (game.running ? 13 : 7) + game.kick * 43
   if (game.focus < 0.72) {
@@ -283,15 +295,10 @@ export function drawHUD(el, game, scene, info) {
   } else if (game.heal) {
     prompt = '正在恢复生命'
     progress = 1 - game.heal / 1.8
-  } else if (game.nearby) {
-    prompt =
-      game.bag.length === game.capacity
-        ? info.mobile
-          ? '背包已满'
-          : '背包已满   ·   Tab 整理'
-        : (info.mobile ? '长按搜索   ' : '按住 F   搜索') +
-          (game.nearby.drop ? '巡逻机残骸' : game.nearby.tier === 2 ? '稀有物资' : '物资箱')
-    progress = game.search / searchTime
+  } else if (game.nearby && !game.nearby.open) {
+    const action = game.nearby.started ? '查看' : '搜索'
+    prompt = (info.mobile ? '长按搜索   ' : '按住 F   ' + action) + titleOf(game.nearby)
+    progress = game.search / game.unlockTime
   } else if (game.recharge) {
     prompt = '脉冲充能中'
     progress = 1 - game.recharge / chargeTime
@@ -321,13 +328,7 @@ export function drawHUD(el, game, scene, info) {
     box(c, 44, y0 + 38 + i * 8, 201 * val, i === 2 ? 2 : 5, col)
   }
   box(c, 28, y0 - 34, 234, 29, ink)
-  text(
-    c,
-    (info.mobile ? '背包  ' : 'Tab   背包  ') + game.bag.length + ' / ' + game.capacity,
-    42,
-    y0 - 19,
-    13
-  )
+  text(c, (info.mobile ? '背包  ' : 'Tab   背包  ') + game.pack.used + ' / ' + game.capacity, 42, y0 - 19, 13)
   text(c, '₡ ' + fmt(sum(game.bag)), 244, y0 - 18, 16, '#ffca74', 'right', true)
   box(c, rx - 208, y0, 208, 66, ink)
   text(c, 'P–07', rx - 190, y0 + 20, 19, white, 'left', true)

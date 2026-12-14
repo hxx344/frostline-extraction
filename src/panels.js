@@ -1,6 +1,7 @@
+import { goods, catalog } from './loot-view.js'
 import { icon } from './icons.js'
 import { fmt, clock } from './hud.js'
-import { items, mods, sum } from './economy.js'
+import { items, mods } from './economy.js'
 
 const btn = (action, title, type = 'secondary', more = '') =>
   '<button data-act="' + action + '" class="' + type + '" ' + more + '>' + title + '</button>'
@@ -12,31 +13,6 @@ const head = (title, canClose = true) =>
   '</div>'
 const coin = (n) => '<span class="coin">' + icon('credit') + '<b>' + fmt(n) + '</b></span>'
 const total = (s, v) => '<div><small>' + s + '</small><b>' + v + '</b></div>'
-function goods(id, n, discard = false) {
-  const [name, value, tier, svg] = items[id]
-  const col = ['#90c4d6', '#63e5cf', '#d698ff', '#ffb647'][tier]
-  const tag = discard ? 'button' : 'div'
-  return (
-    '<' +
-    tag +
-    ' style="--rarity:' +
-    col +
-    '" ' +
-    (discard ? 'data-act="discard" data-index="' + n + '" title="丢弃' + name + '"' : '') +
-    '>' +
-    icon(svg) +
-    '<span>' +
-    name +
-    (discard ? '' : ' ×' + n) +
-    '<br><b>' +
-    fmt(value) +
-    '</b></span>' +
-    (discard ? icon('drop', 'remove') : '') +
-    '</' +
-    tag +
-    '>'
-  )
-}
 const keys = [
   ['移动', 'W A S D'],
   ['转向', '鼠标 / 方向键'],
@@ -59,13 +35,13 @@ export function panel(name, data, game, touch) {
     case 'help':
       return (
         head('操作指南') +
-        '<p class="explain">搜索带有<span class="warm">黄色或紫色菱形</span>的物资箱，收集至少一件物资。抵达<span class="good">绿色 A 或 B 撤离区</span>后，留在圈内 4 秒即可带回背包。失去生命或超过 12 分钟将丢失本局物资。</p>' +
+        '<p class="explain">搜索带有<span class="warm">黄色或紫色菱形</span>的物资箱，收集至少一件物资。抵达<span class="good">绿色 A 或 B 撤离区</span>后，留在圈内 4 秒即可带回背包。倒地或超时会丢失普通背包中的物资，保险舱内的物资仍会入库。</p>' +
         (touch
           ? '<p>左侧摇杆移动，推到底冲刺，滑动右侧转向。长按搜索或脉冲按钮，轻点瞄准切换视野。</p>'
           : '<div class="hotkeys">' +
             keys.map(([a, b]) => '<div class="row">' + a + '<kbd>' + b + '</kbd></div>').join('') +
             '</div>') +
-        '<p class="explain">扫描可在 5 秒内显示附近的物资与巡逻机。撤离后在战备仓库出售物资，为下一局升级装备。</p>'
+        '<p class="explain">开箱后物资会逐件揭示，双击快速转移，拖动或点选后放入目标格。整理时战区照常运行，受击会中断搜索。扫描可短暂标记物资、巡逻兵和无人机。</p>'
       )
     case 'map':
       return (
@@ -110,13 +86,17 @@ export function panel(name, data, game, touch) {
         btn('close', '完成', 'primary') +
         '</div>'
       )
+    case 'catalog':
+      return catalog(data)
     case 'vault': {
       const value = stash.reduce((v, n, i) => v + items[i][1] * n, 0)
       return (
         head('战备仓库') +
         '<div class="row">可用信用点' +
         coin(data.credits) +
-        '</div><h3>回收物资</h3>' +
+        '</div><div class="vaultLink"><h3>回收物资</h3>' +
+        btn('catalog', icon('crate') + '物资图鉴　' + items.length) +
+        '</div>' +
         (value
           ? '<div class="stock">' +
             stash.map((n, i) => (n ? goods(i, n) : '')).join('') +
@@ -163,7 +143,7 @@ export function panel(name, data, game, touch) {
         '<div class="totals">' +
         total('出击次数', stats.runs) +
         total('安全撤离', stats.wins) +
-        total('击毁巡逻机', stats.kills) +
+        total('巡逻兵 / 无人机', stats.soldiers + ' / ' + (stats.kills - stats.soldiers)) +
         total('累计带回价值', fmt(stats.value)) +
         '</div><h3>近期行动</h3>' +
         (log.length
@@ -191,25 +171,6 @@ export function panel(name, data, game, touch) {
               .join('')
           : '<div class="empty">尚无行动记录</div>')
       )
-    case 'bag':
-      return (
-        head('行动背包') +
-        '<div class="row"><span>已用空间　<b>' +
-        game.bag.length +
-        ' / ' +
-        game.capacity +
-        '</b></span>' +
-        coin(sum(game.bag)) +
-        '</div>' +
-        (game.bag.length
-          ? '<div class="stock">' +
-            game.bag.map((id, i) => goods(id, i, true)).join('') +
-            '</div><p>选择物资可将其丢弃，丢弃后无法找回。</p>'
-          : '<div class="empty">背包为空，靠近物资箱并长按搜索。</div>') +
-        '<div class="pair">' +
-        btn('close', '返回战区', 'primary') +
-        '</div>'
-      )
     case 'pause':
       return (
         head('行动暂停') +
@@ -223,13 +184,13 @@ export function panel(name, data, game, touch) {
     case 'quit':
       return (
         head('放弃本次行动') +
-        '<p>放弃后会失去背包内的所有物资，并记为一次撤离失败。</p><div class="pair">' +
+        '<p>放弃后普通背包中的物资会丢失，保险舱里的物资保留。本次记为撤离失败。</p><div class="pair">' +
         btn('pause', '返回') +
         btn('abandon', '放弃行动', 'primary') +
         '</div>'
       )
     case 'result': {
-      const { win, reason, kills, seconds, value, haul } = log[0]
+      const { win, reason, kills, soldiers, seconds, value, haul, lost, lostValue } = log[0]
       return (
         '<div class="result ' +
         (win ? 'good' : 'bad') +
@@ -239,11 +200,16 @@ export function panel(name, data, game, touch) {
         reason +
         '</p><br><div class="totals">' +
         total('行动耗时', clock(seconds)) +
-        total('击毁巡逻机', kills) +
+        total('巡逻兵 / 无人机', soldiers + ' / ' + (kills - soldiers)) +
         total('带回价值', fmt(value)) +
         '</div>' +
-        (win
-          ? '<h3>已存入战备仓库</h3><div class="stock">' +
+        (!win
+          ? '<p class="explain">背包损失 ' + lost + ' 件，价值 ' + fmt(lostValue) + ' 信用点。</p>'
+          : '') +
+        (haul.length
+          ? '<h3>' +
+            (win ? '已存入战备仓库' : '保险舱已保留') +
+            '</h3><div class="stock">' +
             items
               .map((_, id) => {
                 const n = haul.filter((i) => id === i).length
@@ -251,11 +217,7 @@ export function panel(name, data, game, touch) {
               })
               .join('') +
             '</div>'
-          : '<p class="explain">本局损失物资 ' +
-            haul.length +
-            ' 件，价值 ' +
-            fmt(sum(haul)) +
-            ' 信用点。</p>') +
+          : '') +
         '<div class="pair">' +
         btn('home', '返回大厅') +
         btn('start', '再来一局', 'primary') +
@@ -263,7 +225,7 @@ export function panel(name, data, game, touch) {
       )
     }
     case 'loading':
-      return '<h2>正在进入极昼前哨…</h2><p class="explain">正在载入地形、材质和巡逻机</p>'
+      return '<h2>正在进入极昼前哨…</h2><p class="explain">正在载入地形、物资和巡逻队</p>'
     case 'error':
       return (
         head('无法进入战区', false) +

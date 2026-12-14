@@ -1,3 +1,4 @@
+import { armorRig, fieldPack, poseSoldier } from './soldier.js'
 import * as T from 'three'
 import { materials, skyline, Forge } from './forge.js'
 import { outpost } from './outpost.js'
@@ -203,6 +204,8 @@ export async function createScene(canvas, quality) {
     light(-1, 1, -3, 3.2, 0xa7e3ff)
   )
   const robot = sentinel(m)
+  const infantry = [armorRig(m), armorRig(m, true)]
+  const bagModel = fieldPack(m)
   const shadeMaker = new Forge(m)
   shadeMaker.shade(0, 0, 2.72, 1.8)
   const shadow = shadeMaker.finish(false)
@@ -302,25 +305,35 @@ export async function createScene(canvas, quality) {
     const dt = t - prevTime
     prevTime = t
     for (const b of game.boxes) {
-      if (!b.mesh || b.open !== b.shown) {
+      if (!b.mesh || b.started !== b.shown) {
         if (b.mesh) actors.remove(b.mesh)
-        b.shown = b.open
-        b.mesh = boxes[b.open ? 3 : b.tier].clone()
+        b.shown = b.started
+        b.mesh = (
+          b.kind === 'soldier' || b.kind === 'ground' ? bagModel : boxes[b.started ? 3 : b.tier]
+        ).clone()
         b.mesh.traverse((part) => {
           if (part.material?.isMeshStandardMaterial) part.castShadow = !b.drop
         })
-        b.mesh.position.set(b.x, 0, b.z)
-        if (b.drop) b.mesh.scale.setScalar(0.6)
+        b.mesh.position.set(b.x, b.base || 0, b.z)
+        if (b.kind === 'drone') b.mesh.scale.setScalar(0.6)
         actors.add(b.mesh)
       }
+      b.mesh.visible = !(b.open && b.drop)
     }
     for (const b of game.bots) {
       if (!b.mesh) {
-        b.mesh = robot.clone()
+        b.mesh = (b.kind === 'soldier' ? infantry[+b.elite] : robot).clone()
         b.shadow = shadow.clone()
         actors.add(b.mesh, b.shadow)
       }
       b.mesh.visible = b.shadow.visible = b.hp > 0
+      if (b.hp <= 0) continue
+      if (b.kind === 'soldier') {
+        poseSoldier(b, t)
+        b.shadow.scale.set(0.56, 1, 0.66)
+        b.shadow.position.set(b.x, 0.052, b.z)
+        continue
+      }
       b.mesh.position.set(b.x, b.y, b.z)
       b.mesh.rotation.set(
         0.051 * Math.sin(t * 3 + b.i),

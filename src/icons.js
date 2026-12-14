@@ -1,4 +1,10 @@
 const icons = {
+  crate: '<path d="m2 7 10-5 10 5v11l-10 5-10-5zM2 7l10 5 10-5m-10 5v11M7 5l10 5v4"/>',
+  lock: '<rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v3"/>',
+  sort: '<path d="M2 4h11M2 9h8M2 14h5m11-9v16m-5-5 5 5 5-5"/>',
+  rotate: '<path d="M4 14a8 8 0 1 0 1-6M4 3v6h6"/><path d="m8 13 5-5 3 3-5 5z"/>',
+  arrows: '<path d="M3 7h18l-4-4m4 14H3l4 4"/>',
+  down: '<path d="M12 2v14m-5-5 5 5 5-5M3 17v4h18v-4"/>',
   user: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a7 6 0 0 1 7-6h2a7 6 0 0 1 7 6v2z"/>',
   time: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2.5"/>',
   risk: '<path d="M12 2 1 21h22L12 2ZM12 9v5m0 2v2"/>',
